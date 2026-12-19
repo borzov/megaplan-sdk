@@ -140,18 +140,6 @@ class BaseResource(
         """
         return "/" + "/".join(str(part).strip("/") for part in parts if part)
 
-    def _prepare_params(self, **kwargs: Any) -> dict[str, Any] | None:
-        """Prepare query parameters, removing None values.
-
-        Args:
-            **kwargs: Parameters to include.
-
-        Returns:
-            Dictionary with non-None parameters.
-        """
-        params = {k: v for k, v in kwargs.items() if v is not None}
-        return params if params else None
-
     def _normalize_base_entity(self, entity: Any) -> Any:
         """Normalize BaseEntity to ensure correct format.
 
