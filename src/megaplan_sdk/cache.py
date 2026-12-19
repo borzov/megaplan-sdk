@@ -1,6 +1,6 @@
 """Entity caching system for Megaplan SDK."""
 
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from dataclasses import dataclass
 from time import time
 from typing import Any
@@ -44,24 +44,16 @@ class EntityCache:
             max_size: Maximum cache size (default: 1000 entities).
             ttl: Time-to-live in seconds (default: 300 = 5 minutes).
         """
-        self._cache: dict[tuple[str, int | None], CacheEntry] = {}
+        self._cache: OrderedDict[tuple[str, int | None], CacheEntry] = OrderedDict()
         self._invalidation_version = 0
         self._max_size = max_size
         self._ttl = ttl
-        self._access_order: list[tuple[str, int | None]] = []
         self._type_keys: dict[str, set[tuple[str, int | None]]] = defaultdict(set)
-        self._type_counts: dict[str, int] = defaultdict(int)
 
     @property
     def invalidation_version(self) -> int:
         """Generation for detecting clears while an async collection load is in progress."""
         return self._invalidation_version
-
-    def _move_to_end(self, key: tuple[str, int | None]) -> None:
-        """Move key to end of access order (LRU update)."""
-        if key in self._access_order:
-            self._access_order.remove(key)
-        self._access_order.append(key)
 
     def get(self, content_type: str, entity_id: int | None) -> Any | None:
         """Get entity from cache if not expired.
@@ -89,13 +81,10 @@ class EntityCache:
         # Check expiration
         if time() > entry.expires_at:
             self._cache.pop(key, None)
-            if key in self._access_order:
-                self._access_order.remove(key)
             self._type_keys[content_type].discard(key)
-            self._type_counts[content_type] = max(0, self._type_counts[content_type] - 1)
             return None
 
-        self._move_to_end(key)
+        self._cache.move_to_end(key)
         return entry.data
 
     def set(self, content_type: str, entity_id: int | None, data: Any) -> None:
@@ -115,12 +104,10 @@ class EntityCache:
         is_new_key = key not in self._cache
 
         # Evict oldest if at capacity
-        if is_new_key and len(self._cache) >= self._max_size and self._access_order:
-            oldest_key = self._access_order.pop(0)
+        if is_new_key and len(self._cache) >= self._max_size and self._cache:
+            oldest_key, _ = self._cache.popitem(last=False)
             old_type = oldest_key[0]
-            self._cache.pop(oldest_key, None)
             self._type_keys[old_type].discard(oldest_key)
-            self._type_counts[old_type] = max(0, self._type_counts[old_type] - 1)
 
         # Store entry
         self._cache[key] = CacheEntry(
@@ -131,9 +118,8 @@ class EntityCache:
         # Update type tracking
         if is_new_key:
             self._type_keys[content_type].add(key)
-            self._type_counts[content_type] += 1
 
-        self._move_to_end(key)
+        self._cache.move_to_end(key)
 
     def clear(self) -> None:
         """Clear all cached entities.
@@ -146,10 +132,8 @@ class EntityCache:
         """
         self._invalidation_version += 1
         self._cache.clear()
-        self._access_order.clear()
-        self._type_keys.clear()
-        for content_type in self._type_counts:
-            self._type_counts[content_type] = 0
+        for keys in self._type_keys.values():
+            keys.clear()
 
     def clear_type(self, content_type: str) -> None:
         """Clear cache for specific entity type.
@@ -166,15 +150,10 @@ class EntityCache:
             >>> assert cache.get("Task", 2) is not None
         """
         self._invalidation_version += 1
-        keys_to_remove = self._type_keys.get(content_type, set()).copy()
-
-        for key in keys_to_remove:
+        for key in self._type_keys[content_type]:
             self._cache.pop(key, None)
-            if key in self._access_order:
-                self._access_order.remove(key)
 
         self._type_keys[content_type].clear()
-        self._type_counts[content_type] = 0
 
     def size(self) -> int:
         """Get current cache size.
@@ -210,5 +189,5 @@ class EntityCache:
             "size": len(self._cache),
             "max_size": self._max_size,
             "ttl": self._ttl,
-            "types": dict(self._type_counts),
+            "types": {name: len(keys) for name, keys in self._type_keys.items()},
         }

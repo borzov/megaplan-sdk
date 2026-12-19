@@ -117,7 +117,7 @@ def test_access_order_update():
 
 
 def test_expired_entry_removal():
-    """Test that expired entries are removed from _access_order."""
+    """Test that expired entries are removed from the cache."""
     cache = EntityCache(max_size=100, ttl=5)
 
     # Set entries with mocked time
@@ -132,7 +132,7 @@ def test_expired_entry_removal():
         # Advance time past TTL
         mock_time.return_value = 10  # Past TTL
 
-        # Get expired entry - should remove from cache and access_order
+        # Get expired entry - should remove from the cache
         result = cache.get("Employee", 1)
         assert result is None
         assert cache.size() == 1
@@ -194,3 +194,18 @@ def test_size():
 
     cache.clear()
     assert cache.size() == 0
+
+
+def test_replacement_promotes_entry_and_preserves_type_stats():
+    cache = EntityCache(max_size=2)
+    cache.set("Payer", None, "index")
+    cache.set("Task", 1, "task")
+    cache.set("Payer", None, "updated")
+    cache.set("Deal", 1, "deal")
+    assert cache.get("Task", 1) is None
+    assert cache.get("Payer", None) == "updated"
+    assert cache.stats()["types"] == {"Payer": 1, "Task": 0, "Deal": 1}
+    cache.clear_type("Payer")
+    assert cache.get("Deal", 1) == "deal"
+    cache.clear()
+    assert cache.stats()["types"] == {"Payer": 0, "Task": 0, "Deal": 0}
