@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from megaplan_sdk.models.base import BaseEntity
 from megaplan_sdk.models.deal import ProgramState
+from megaplan_sdk.models.deal import ProgramTrigger as ProgramTrigger
 
 
 class ExtraField(BaseModel):
@@ -21,15 +22,6 @@ class ExtraField(BaseModel):
     is_multiple: bool | None = Field(None, alias="isMultiple")
     enum_values: list[str] | None = Field(None, alias="enumValues")
     settings: list[dict[str, Any]] | None = None
-
-
-class ProgramTrigger(BaseEntity):
-    """A trigger defined by a program or available on a specific deal."""
-
-    content_type: str = Field("ProgramTrigger", alias="contentType")
-    type: str | None = None
-    program: BaseEntity | None = None
-    possible_operations: list[str] | None = Field(None, alias="possibleOperations")
 
 
 class Program(BaseEntity):

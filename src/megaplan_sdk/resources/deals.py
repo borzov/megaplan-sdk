@@ -14,11 +14,13 @@ from megaplan_sdk.constants import (
 from megaplan_sdk.helpers import normalize_state_name
 from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.logging_config import logger
+from megaplan_sdk.models.base import BaseEntity
 from megaplan_sdk.models.comment import Comment
 from megaplan_sdk.models.contractor import Contractor
-from megaplan_sdk.models.deal import Deal, DealFullDetails, ProgramState
+from megaplan_sdk.models.deal import Deal, DealFullDetails, OfferRow, PreparedDeal, ProgramState
 from megaplan_sdk.models.employee import Employee
-from megaplan_sdk.models.program import ExtraField
+from megaplan_sdk.models.payer import Payer
+from megaplan_sdk.models.program import ExtraField, ProgramTrigger
 from megaplan_sdk.models.task import Task
 from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.pagination import Page
@@ -104,6 +106,12 @@ class DealsResource(BaseResource, FullDetailsMixin):
         )
         # Define config after __init__ to avoid circular import
         self._full_details_config = [
+            RelatedDataConfig("contacts", "include_contacts", "get_contacts"),
+            RelatedDataConfig("payers", "include_payers", "get_payers"),
+            RelatedDataConfig("offer_rows", "include_offer_rows", "get_offer_rows"),
+            RelatedDataConfig(
+                "possible_triggers", "include_possible_triggers", "get_possible_triggers"
+            ),
             RelatedDataConfig(
                 "comments", "include_comments", "get_comments", limit_param="comments_limit"
             ),
@@ -794,6 +802,11 @@ class DealsResource(BaseResource, FullDetailsMixin):
         resolve_participants: bool = True,
         comments_limit: int | None = None,
         history_limit: int | None = None,
+        *,
+        include_contacts: bool = False,
+        include_payers: bool = False,
+        include_offer_rows: bool = False,
+        include_possible_triggers: bool = False,
     ) -> DealFullDetails:
         """Get full deal details with related entities.
 
@@ -809,6 +822,11 @@ class DealsResource(BaseResource, FullDetailsMixin):
             include_manager_details: Load full manager (responsible Employee) details.
             include_contractor_details: Load full contractor details.
             include_related_tasks: Load tasks related to this deal.
+            include_contacts: Load contacts for this deal.
+            include_payers: Load payers for this deal.
+            include_offer_rows: Load offer rows for this deal.
+            include_possible_triggers: Load possible triggers for this deal.
+
             resolve_participants: Resolve ``auditors`` to full Employee
                 objects via one cached batch (#35). On by default —
                 participant lists are small (3-8 entries) and the
@@ -866,6 +884,10 @@ class DealsResource(BaseResource, FullDetailsMixin):
                 include_manager_details=include_manager_details,
                 include_contractor_details=include_contractor_details,
                 include_related_tasks=include_related_tasks,
+                include_contacts=include_contacts,
+                include_payers=include_payers,
+                include_offer_rows=include_offer_rows,
+                include_possible_triggers=include_possible_triggers,
                 comments_limit=comments_limit,
                 history_limit=history_limit,
             ),
@@ -928,3 +950,56 @@ class DealsResource(BaseResource, FullDetailsMixin):
         return await self._collection(
             self._build_path("api", "v3", "deal", "extraFields"), ExtraField
         )
+
+    async def get_contacts(self, deal_id: int) -> builtins.list[Contractor]:
+        """Get the contacts of this deal as concrete contractor profiles."""
+        path = self._build_path("api", "v3", "deal", str(deal_id), "contacts")
+        return [self._parse_contractor_response(row) for row in await self._collection(path, dict)]
+
+    async def get_contractor(self, deal_id: int) -> Contractor:
+        """Get the contractor linked directly to a deal."""
+        path = self._build_path("api", "v3", "deal", str(deal_id), "contractor")
+        return self._parse_contractor_response((await self._http.get(path))["data"])
+
+    async def get_payers(self, deal_id: int) -> builtins.list[Payer]:
+        """List the payers for the contractor on this deal."""
+        path = self._build_path("api", "v3", "deal", str(deal_id), "payers")
+        return await self._collection(path, Payer)
+
+    async def get_offer_rows(
+        self,
+        deal_id: int,
+        *,
+        q: str | None = None,
+        filter: dict[str, Any] | None = None,
+        warehouse: dict[str, Any] | None = None,
+    ) -> builtins.list[OfferRow]:
+        """Read line items, optionally filtering by text, offer filter or warehouse."""
+        path = self._build_path("api", "v3", "deal", str(deal_id), "offerRows")
+        return await self._collection(path, OfferRow, q=q, filter=filter, warehouse=warehouse)
+
+    async def get_possible_triggers(self, deal_id: int) -> builtins.list[ProgramTrigger]:
+        """List triggers available on this particular deal."""
+        path = self._build_path("api", "v3", "deal", str(deal_id), "possibleTriggers")
+        return await self._collection(path, ProgramTrigger)
+
+    async def find_duplicates(self, name: str) -> builtins.list[Deal]:
+        """Search for duplicate deals by name."""
+        return await self._collection("/api/v3/deal/duplicates", Deal, name=name)
+
+    async def get_available_tags(self, name: str | None = None) -> builtins.list[BaseEntity]:
+        """Read available deal tags, optionally by name."""
+        return await self._collection("/api/v3/deal/tags", BaseEntity, name=name)
+
+    async def prepare(
+        self, status: int | ProgramState | None = None, *, fields: builtins.list[str] | None = None
+    ) -> PreparedDeal:
+        """Get an unsaved draft with server defaults for an optional entry state."""
+        params = self._build_list_params(fields=fields)
+        if status is not None:
+            params["status"] = {
+                "contentType": "ProgramState",
+                "id": status.id if isinstance(status, ProgramState) else status,
+            }
+        response = await self._http.get("/api/v3/deal/prepared", params=params or None)
+        return PreparedDeal.model_validate(response["data"])

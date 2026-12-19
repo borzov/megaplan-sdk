@@ -4,7 +4,7 @@ from megaplan_sdk.models.base import BaseEntity
 from megaplan_sdk.models.bulk import BulkEntitiesResult
 from megaplan_sdk.models.common import File, Meta, Pagination, SortField
 from megaplan_sdk.models.contact import Address, ContactInfo
-from megaplan_sdk.models.deal import Deal, ProgramState, TradeFilter
+from megaplan_sdk.models.deal import Deal, OfferRow, PreparedDeal, ProgramState, TradeFilter
 from megaplan_sdk.models.doc import Doc, DocContent, DocFolder, DocVersion
 from megaplan_sdk.models.group import Group
 from megaplan_sdk.models.knowledge import (
@@ -42,6 +42,8 @@ __all__ = [
     "TaskFilter",
     "Project",
     "ProjectFilter",
+    "PreparedDeal",
+    "OfferRow",
     "Deal",
     "TradeFilter",
     "ProgramState",

@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from megaplan_sdk.models.base import BaseEntity
 from megaplan_sdk.models.common import DateTime, MainEntityProxyMixin, Money, TimestampMixin
+from megaplan_sdk.models.contractor import Contractor
+from megaplan_sdk.models.payer import Payer
 
 
 class TradeFilter(BaseModel):
@@ -98,6 +100,39 @@ class Deal(TimestampMixin):
     model_config = ConfigDict(populate_by_name=True, extra="allow")
 
 
+class ProgramTrigger(BaseEntity):
+    """A trigger defined by a program or available on a specific deal."""
+
+    content_type: str = Field("ProgramTrigger", alias="contentType")
+    type: str | None = None
+    program: BaseEntity | None = None
+    possible_operations: list[str] | None = Field(None, alias="possibleOperations")
+
+
+class PreparedDeal(BaseModel):
+    """Server defaults for a new deal. Unsaved drafts need not have an ID."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="allow")
+    id: int | None = None
+    content_type: str = Field("Deal", alias="contentType")
+    number: str | None = None
+    name: str | None = None
+    state: ProgramState | None = None
+    program: BaseEntity | None = None
+
+
+class OfferRow(BaseEntity):
+    """A deal line item, including quantities and server-calculated amounts."""
+
+    content_type: str = Field("OfferRow", alias="contentType")
+    quantity: float | None = None
+    offer: BaseEntity | None = None
+    unit: BaseEntity | None = None
+    price: Money | None = None
+    sum: Money | None = None
+    tax_sum: Money | None = Field(None, alias="taxSum")
+
+
 class DealFullDetails(MainEntityProxyMixin, BaseModel):
     """Full deal details with all related entities.
 
@@ -130,6 +165,10 @@ class DealFullDetails(MainEntityProxyMixin, BaseModel):
     manager_details: Any | None = None
     contractor_details: Any | None = None
     related_tasks: list[Any] | None = None
+    contacts: list[Contractor] | None = None
+    payers: list[Payer] | None = None
+    offer_rows: list[OfferRow] | None = None
+    possible_triggers: list[ProgramTrigger] | None = None
 
     model_config = ConfigDict(populate_by_name=True, extra="allow")
 

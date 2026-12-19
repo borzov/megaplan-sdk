@@ -36,7 +36,7 @@ from megaplan_sdk.models.comment import Comment
 from megaplan_sdk.models.common import DateInterval, DateOnly, DateTime, Money
 from megaplan_sdk.models.contact import Address, ContactInfo
 from megaplan_sdk.models.contractor import Contractor, ContractorCompany, ContractorHuman
-from megaplan_sdk.models.deal import Deal, DealFullDetails, ProgramState
+from megaplan_sdk.models.deal import Deal, DealFullDetails, OfferRow, PreparedDeal, ProgramState
 from megaplan_sdk.models.department import Department
 from megaplan_sdk.models.doc import Doc, DocContent, DocFolder, DocVersion
 from megaplan_sdk.models.employee import Employee
@@ -103,6 +103,8 @@ __all__ = [
     "Project",
     "ProjectFullDetails",
     "ProgramState",
+    "PreparedDeal",
+    "OfferRow",
     "Deal",
     "DealFullDetails",
     "Comment",
