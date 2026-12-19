@@ -289,7 +289,7 @@ class EmployeesResource(BaseResource):
         Returns:
             Dict mapping id -> Employee.
         """
-        logger.debug("bulk endpoint 500s for Employee; using sequential gets for get_many")
+        logger.debug("bulk endpoint 500s for Employee; using bounded parallel gets for get_many")
         return await self._get_many_sequential("employee", ids, Employee, use_cache)
 
     async def iterate(

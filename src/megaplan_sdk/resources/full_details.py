@@ -70,10 +70,6 @@ class FullDetailsMixin:
         Returns:
             Instance of full_details_class with all requested data.
         """
-        # Get main entity
-        getter = getattr(self, entity_getter)
-        main_entity = await getter(entity_id, **(entity_getter_kwargs or {}))
-
         # Guard: a *_limit without its include_* flag silently does nothing (#2).
         # Reject it with a clear error instead of returning empty/stub data.
         # This guard runs BEFORE the global-defaults block so that a client-level
@@ -88,6 +84,10 @@ class FullDetailsMixin:
                     f"Pass '{item_config.include_flag}=True' to load this data, "
                     f"or omit '{limit_param}'."
                 )
+
+        # Get main entity
+        getter = getattr(self, entity_getter)
+        main_entity = await getter(entity_id, **(entity_getter_kwargs or {}))
 
         # Apply global defaults for limit parameters if not explicitly provided
         # Note: parameters are always in kwargs (even if None), so check value instead of presence

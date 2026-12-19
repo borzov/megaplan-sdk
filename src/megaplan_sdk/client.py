@@ -17,6 +17,7 @@ from megaplan_sdk.models.base import BaseEntity
 from megaplan_sdk.models.bulk import ApiCall, BulkCallResult, BulkEntitiesResult
 from megaplan_sdk.resources.attachments import AttachmentsResource
 from megaplan_sdk.resources.auth import AuthResource
+from megaplan_sdk.resources.base import _EMPLOYEE_CONCURRENCY
 from megaplan_sdk.resources.comments import CommentsResource
 from megaplan_sdk.resources.contractors import ContractorsResource
 from megaplan_sdk.resources.deals import DealsResource
@@ -34,7 +35,6 @@ from megaplan_sdk.resources.todos import TodosResource
 from megaplan_sdk.types import TokenRefreshCallback
 
 _ENTITY_BATCH_SIZE = 25
-_EMPLOYEE_CONCURRENCY = 8
 
 
 def _changes_payers(method: str, path: str) -> bool:
@@ -131,7 +131,9 @@ class MegaplanClient:
             allow_http=allow_http,
             proxy=proxy,
         )
-        self._auth_manager = AuthManager(self._http, on_token_refresh=on_token_refresh)
+        self._auth_manager = AuthManager(
+            self._http, on_token_refresh=on_token_refresh, on_session_change=self.clear_cache
+        )
         self._http.set_token_provider(self._auth_manager)
 
         # Initialize entity cache

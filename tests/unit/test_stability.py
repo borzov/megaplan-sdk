@@ -76,3 +76,79 @@ async def test_failed_enter_closes_pool(base_url, monkeypatch, failure):
             pytest.fail("unexpected login")
     assert client._http._client is None
     assert client._initial_password is None
+
+
+@pytest.mark.parametrize("change", ["logout", "replace", "login"])
+async def test_auth_change_discards_cache(sdk, megaplan_api, change, auth_response):
+    route = megaplan_api.get("employee/1", data={"contentType": "Employee", "id": 1})
+    await sdk.employees.get_many([1])
+    if change == "logout":
+        sdk.auth.clear_tokens()
+    elif change == "replace":
+        sdk.set_access_token("replacement")
+    else:
+        megaplan_api.post("auth/access_token", json=auth_response)
+        await sdk.auth.authenticate("user", "dummy")
+    await sdk.employees.get_many([1])
+    assert route.call_count == 2
+
+
+async def test_old_read_cannot_repopulate_cache(sdk, megaplan_api):
+    def respond(request):
+        sdk.auth.clear_tokens()
+        return httpx.Response(200, json={"data": {"contentType": "Employee", "id": 1}})
+
+    route = megaplan_api.get("employee/1").mock(side_effect=respond)
+    await sdk.employees.get_many([1])
+    await sdk.employees.get_many([1])
+    assert route.call_count == 2
+
+
+@pytest.mark.parametrize("kind", ["task", "deal"])
+async def test_writes_invalidate_batch_reads(sdk, megaplan_api, kind):
+    resource = getattr(sdk, kind + "s")
+    card = {"contentType": kind.title(), "id": 1}
+    route = megaplan_api.post("bulk/getEntitiesByLinks", data=[card])
+    megaplan_api.post(f"{kind}/1", data=card)
+    megaplan_api.delete(f"{kind}/1")
+    await resource.get_many([1])
+    await resource.update(1, {"name": "new"})
+    await resource.get_many([1])
+    await resource.delete(1)
+    await resource.get_many([1])
+    assert route.call_count == 3
+
+
+async def test_get_many_distinguishes_outage_from_missing(sdk, megaplan_api):
+    for status in (403, 404):
+        megaplan_api.get(f"employee/{status}", status=status)
+    assert await sdk.employees.get_many([403, 404]) == {}
+    megaplan_api.get("employee/1", status=503, headers={"Retry-After": "0"})
+    with pytest.raises(ServerError):
+        await sdk.employees.get_many([1])
+
+
+async def test_limits_checked_before_card_read(sdk, megaplan_api):
+    route = megaplan_api.get("task/1", data={"contentType": "Task", "id": 1})
+    with pytest.raises(ValueError, match="include_comments"):
+        await sdk.tasks.get_full_details(1, comments_limit=10)
+    assert not route.called
+
+
+async def test_employee_batches_are_bounded_and_deduplicated(sdk, megaplan_api):
+    active = peak = 0
+
+    async def respond(request):
+        nonlocal active, peak
+        active += 1
+        peak = max(active, peak)
+        await asyncio.sleep(0)
+        active -= 1
+        employee_id = int(request.url.path.split("/")[-1])
+        return httpx.Response(200, json={"data": {"contentType": "Employee", "id": employee_id}})
+
+    ids = list(range(1, 21))
+    routes = [megaplan_api.get(f"employee/{i}").mock(side_effect=respond) for i in ids]
+    assert list(await sdk.employees.get_many(ids * 2)) == ids
+    assert 1 < peak <= 8
+    assert all(route.call_count == 1 for route in routes)

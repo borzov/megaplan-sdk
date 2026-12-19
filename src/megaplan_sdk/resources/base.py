@@ -1,11 +1,12 @@
 """Base resource class for Megaplan API resources."""
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 
 from megaplan_sdk.constants import ContentType
-from megaplan_sdk.exceptions import MegaplanError
+from megaplan_sdk.exceptions import AuthorizationError, MegaplanError, NotFoundError
 from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.logging_config import logger
 from megaplan_sdk.models.bulk import ApiCall, BulkCallResult
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
     from megaplan_sdk.models.contractor import Contractor
 
 T = TypeVar("T")
+_EMPLOYEE_CONCURRENCY = 8
 
 
 class BaseResource(
@@ -336,6 +338,15 @@ class BaseResource(
         response = await self._http.get(path, params=params)
         return model_class(**response["data"])
 
+    @contextmanager
+    def _invalidate_after_write(self, entity_type: str) -> Iterator[None]:
+        """Discard stale reads even if the server response was lost."""
+        try:
+            yield
+        finally:
+            if self._cache:
+                self._cache.clear_type(content_type_for(entity_type))
+
     async def _update_entity(
         self,
         entity_type: str,
@@ -355,7 +366,8 @@ class BaseResource(
             Updated entity instance.
         """
         path = self._build_path("api", "v3", entity_type, str(entity_id))
-        response = await self._http.post(path, json_data=data)
+        with self._invalidate_after_write(entity_type):
+            response = await self._http.post(path, json_data=data)
         return model_class(**response["data"])
 
     async def _delete_entity(
@@ -370,7 +382,8 @@ class BaseResource(
             entity_id: Entity identifier.
         """
         path = self._build_path("api", "v3", entity_type, str(entity_id))
-        await self._http.delete(path)
+        with self._invalidate_after_write(entity_type):
+            await self._http.delete(path)
 
     async def _get_entity_cached(
         self,
@@ -406,9 +419,10 @@ class BaseResource(
             if cached is not None:
                 return cached
 
+        generation = self._cache.invalidation_version if self._cache else None
         entity = await self._get_entity(entity_type, entity_id, model_class)
 
-        if use_cache:
+        if use_cache and self._cache and generation == self._cache.invalidation_version:
             self._cache_put(content_type, entity_id, entity)
 
         return entity
@@ -532,11 +546,12 @@ class BaseResource(
 
         if missing:
             links = [{"contentType": content_type, "id": str(i)} for i in missing]
+            generation = self._cache.invalidation_version if self._cache else None
             for item in await self._bulk_get_entities_by_links(links):
                 entity = model_class(**item)
                 entity_id = int(item["id"])
                 result[entity_id] = entity
-                if use_cache:
+                if use_cache and self._cache and generation == self._cache.invalidation_version:
                     self._cache_put(content_type, entity_id, entity)
         return result
 
@@ -553,16 +568,21 @@ class BaseResource(
         500s — #FR-1). Inaccessible ids are dropped.
         """
         unique = list(dict.fromkeys(ids))
-        fetched = await asyncio.gather(
-            *(
-                self._get_entity_cached(entity_type, i, model_class, use_cache=use_cache)
-                for i in unique
-            ),
-            return_exceptions=True,
-        )
         result: dict[int, T] = {}
-        for entity_id, entity in zip(unique, fetched, strict=True):
-            if not isinstance(entity, Exception):
+        for start in range(0, len(unique), _EMPLOYEE_CONCURRENCY):
+            batch = unique[start : start + _EMPLOYEE_CONCURRENCY]
+            fetched = await asyncio.gather(
+                *(
+                    self._get_entity_cached(entity_type, i, model_class, use_cache=use_cache)
+                    for i in batch
+                ),
+                return_exceptions=True,
+            )
+            for entity_id, entity in zip(batch, fetched, strict=True):
+                if isinstance(entity, (NotFoundError, AuthorizationError)):
+                    continue
+                if isinstance(entity, BaseException):
+                    raise entity
                 result[entity_id] = entity
         return result
 

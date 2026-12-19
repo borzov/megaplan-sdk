@@ -34,7 +34,9 @@ class AuthResource(BaseResource):
                 resource owns a private manager.
         """
         super().__init__(http_client, cache=cache)
-        self._auth_manager = auth_manager or AuthManager(http_client)
+        self._auth_manager = auth_manager or AuthManager(
+            http_client, on_session_change=cache.clear if cache else None
+        )
 
     async def authenticate(self, username: str, password: str) -> AuthTokenResponse:
         """Authenticate with username and password.

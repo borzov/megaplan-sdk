@@ -305,7 +305,8 @@ class DealsResource(BaseResource, FullDetailsMixin):
             Updated deal.
         """
         path = self._build_path("api", "v3", "deal", str(deal_id), "applyTransition")
-        response = await self._http.post(path, json_data={"transition": transition_id})
+        with self._invalidate_after_write("deal"):
+            response = await self._http.post(path, json_data={"transition": transition_id})
         return Deal(**response["data"])
 
     async def apply_trigger(self, deal_id: int, trigger_id: int) -> Deal:
@@ -319,7 +320,8 @@ class DealsResource(BaseResource, FullDetailsMixin):
             Updated deal.
         """
         path = self._build_path("api", "v3", "deal", str(deal_id), "applyTrigger")
-        response = await self._http.post(path, json_data={"trigger": trigger_id})
+        with self._invalidate_after_write("deal"):
+            response = await self._http.post(path, json_data={"trigger": trigger_id})
         return Deal(**response["data"])
 
     async def get_status_history(self, deal_id: int) -> list[dict[str, Any]]:

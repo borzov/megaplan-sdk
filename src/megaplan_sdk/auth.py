@@ -3,6 +3,7 @@
 import asyncio
 import inspect
 import time
+from collections.abc import Callable
 from typing import cast
 
 from pydantic import ValidationError as PydanticValidationError
@@ -32,6 +33,8 @@ class AuthManager:
         self,
         http_client: HTTPClient,
         on_token_refresh: TokenRefreshCallback | None = None,
+        *,
+        on_session_change: Callable[[], None] | None = None,
     ) -> None:
         """Initialize auth manager.
 
@@ -40,8 +43,10 @@ class AuthManager:
             on_token_refresh: Optional hook called with every freshly issued
                 token pair, so the application can persist the rotated
                 refresh token. May be sync or async.
+            on_session_change: Clear session data on login, token replacement or logout.
         """
         self._http = http_client
+        self._on_session_change = on_session_change
         self._on_token_refresh = on_token_refresh
         self._access_token: str | None = None
         self._refresh_token: str | None = None
@@ -117,6 +122,8 @@ class AuthManager:
         except (KeyError, PydanticValidationError):
             raise AuthenticationError("Invalid authentication response") from None
 
+        if self._on_session_change:
+            self._on_session_change()
         await self._emit_token_refresh(token_response)
         logger.info("Authentication successful")
         return token_response
@@ -192,6 +199,8 @@ class AuthManager:
             self._expires_at = None
 
         self._http.set_access_token(access_token)
+        if self._on_session_change:
+            self._on_session_change()
 
     def get_access_token(self) -> str | None:
         """Get current access token.
@@ -326,3 +335,5 @@ class AuthManager:
         self._refresh_token = None
         self._expires_at = None
         self._http.set_access_token(None)
+        if self._on_session_change:
+            self._on_session_change()
