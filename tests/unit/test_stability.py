@@ -152,3 +152,21 @@ async def test_employee_batches_are_bounded_and_deduplicated(sdk, megaplan_api):
     assert list(await sdk.employees.get_many(ids * 2)) == ids
     assert 1 < peak <= 8
     assert all(route.call_count == 1 for route in routes)
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+async def test_indirect_writes_refresh_only_changed_types(sdk, megaplan_api, bulk):
+    card = {"contentType": "Task", "id": 1}
+    tasks = megaplan_api.post("bulk/getEntitiesByLinks", data=[card])
+    staff = megaplan_api.get("employee/1", data={"contentType": "Employee", "id": 1})
+    await sdk.tasks.get_many([1])
+    await sdk.employees.get_many([1])
+    if bulk:
+        megaplan_api.post("bulk", data=[])
+        await sdk.bulk([{"method": "POST", "url": "/api/v3/task/1"}])
+    else:
+        megaplan_api.post("task/1", data=card)
+        await sdk.raw("POST", "/api/v3/task/1")
+    await sdk.tasks.get_many([1])
+    await sdk.employees.get_many([1])
+    assert (tasks.call_count, staff.call_count) == (2, 1)

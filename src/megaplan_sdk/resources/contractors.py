@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from os import PathLike
 from typing import Any, Literal, overload
 
+from megaplan_sdk.cache import invalidate_after_write
 from megaplan_sdk.constants import ContentType
 from megaplan_sdk.models.contractor import Contractor
 from megaplan_sdk.models.deal import Deal
@@ -17,7 +18,7 @@ from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.models.update import ContractorPatch, UpdatePreview
 from megaplan_sdk.pagination import Page
 from megaplan_sdk.resources.base import BaseResource
-from megaplan_sdk.resources.payers import PayersResource, invalidate_payer_cache
+from megaplan_sdk.resources.payers import PayersResource
 from megaplan_sdk.updates import apply_update, prepare_update
 
 # GET .../contractor/{id}/history and .../contractor/{id}/todos 500 server-side
@@ -87,7 +88,7 @@ class ContractorsResource(BaseResource):
         if segment is None:
             raise ValueError("contentType must be ContractorCompany or ContractorHuman")
         path = self._build_path("api", "v3", segment)
-        with invalidate_payer_cache(self._cache):
+        with invalidate_after_write(self._cache, "contractor"):
             response = await self._http.post(path, json_data=contractor_data)
         data = response["data"]
         return self._parse_contractor_response(data)
@@ -477,7 +478,7 @@ class ContractorsResource(BaseResource):
                 ContractorPatch,
                 tuple(_SUBTYPE_SEGMENTS),
             )
-        with invalidate_payer_cache(self._cache):
+        with invalidate_after_write(self._cache, "contractor"):
             response = await self._http.post(path, json_data=contractor_data)
         return self._parse_contractor_response(response["data"])
 
@@ -512,7 +513,7 @@ class ContractorsResource(BaseResource):
         if segment is None:
             raise ValueError("Preview is not a concrete contractor")
         post_path = self._build_path("api", "v3", segment, str(preview.entity_id))
-        with invalidate_payer_cache(self._cache):
+        with invalidate_after_write(self._cache, "contractor"):
             response = await apply_update(
                 self._http,
                 path,

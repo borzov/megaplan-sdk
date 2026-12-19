@@ -1,9 +1,13 @@
 """Entity caching system for Megaplan SDK."""
 
 from collections import OrderedDict, defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from time import time
 from typing import Any
+
+from megaplan_sdk.registry import ENTITY_REGISTRY
 
 
 @dataclass
@@ -191,3 +195,26 @@ class EntityCache:
             "ttl": self._ttl,
             "types": {name: len(keys) for name, keys in self._type_keys.items()},
         }
+
+
+@contextmanager
+def invalidate_after_write(cache: EntityCache | None, *paths: str) -> Iterator[None]:
+    """Clear affected types even when a write response is lost."""
+    try:
+        yield
+    finally:
+        if cache is not None:
+            types = set()
+            for path in paths:
+                parts = path.partition("?")[0].strip("/").split("/")
+                if parts[-1] == "bulk":
+                    cache.clear()
+                    break
+                for part in parts:
+                    if part in ENTITY_REGISTRY:
+                        types.add(ENTITY_REGISTRY[part].content_type)
+            else:
+                if types.intersection({"ContractorCompany", "ContractorHuman", "Contractor"}):
+                    types.update({"Payer", "Contractor"})
+                for content_type in types:
+                    cache.clear_type(content_type)

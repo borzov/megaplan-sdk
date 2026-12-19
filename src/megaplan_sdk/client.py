@@ -8,13 +8,13 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from megaplan_sdk.auth import AuthManager
-from megaplan_sdk.cache import EntityCache
+from megaplan_sdk.cache import EntityCache, invalidate_after_write
 from megaplan_sdk.exceptions import MegaplanError, NotFoundError
 from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.logging_config import logger, setup_logging
 from megaplan_sdk.models.auth import AuthTokenResponse
 from megaplan_sdk.models.base import BaseEntity
-from megaplan_sdk.models.bulk import ApiCall, BulkCallResult, BulkEntitiesResult
+from megaplan_sdk.models.bulk import BulkCallResult, BulkEntitiesResult
 from megaplan_sdk.resources.attachments import AttachmentsResource
 from megaplan_sdk.resources.auth import AuthResource
 from megaplan_sdk.resources.base import _EMPLOYEE_CONCURRENCY
@@ -28,21 +28,13 @@ from megaplan_sdk.resources.filters import FiltersResource
 from megaplan_sdk.resources.knowledge_article import KnowledgeArticleResource
 from megaplan_sdk.resources.knowledge_base import KnowledgeBaseResource
 from megaplan_sdk.resources.notifications import NotificationsResource
-from megaplan_sdk.resources.payers import PayersResource, invalidate_payer_cache
+from megaplan_sdk.resources.payers import PayersResource
 from megaplan_sdk.resources.projects import ProjectsResource
 from megaplan_sdk.resources.tasks import TasksResource
 from megaplan_sdk.resources.todos import TodosResource
 from megaplan_sdk.types import TokenRefreshCallback
 
 _ENTITY_BATCH_SIZE = 25
-
-
-def _changes_payers(method: str, path: str) -> bool:
-    parts = path.partition("?")[0].strip("/").split("/")
-    return method.upper() in {"POST", "PUT", "PATCH", "DELETE"} and (
-        parts[-1] == "bulk"
-        or bool({"payer", "contractor", "contractorHuman", "contractorCompany"}.intersection(parts))
-    )
 
 
 class MegaplanClient:
@@ -259,8 +251,8 @@ class MegaplanClient:
             >>> body = await client.raw("GET", "/api/v3/notification", query={"limit": 60})
             >>> notifications = body["data"]
         """
-        cache = self._cache if _changes_payers(method, path) else None
-        with invalidate_payer_cache(cache):
+        cache = self._cache if method.upper() in {"POST", "PUT", "PATCH", "DELETE"} else None
+        with invalidate_after_write(cache, path):
             response = await self._http._request(
                 method.upper(),
                 path,
@@ -293,15 +285,7 @@ class MegaplanClient:
             >>> [r.status for r in results]
             [200, 200]
         """
-        writes_payers = any(
-            _changes_payers(call.method, call.url)
-            if isinstance(call, ApiCall)
-            else isinstance(call, dict)
-            and _changes_payers(str(call.get("method")), str(call.get("url")))
-            for call in calls
-        )
-        with invalidate_payer_cache(self._cache if writes_payers else None):
-            return await self.deals._bulk_calls(calls)
+        return await self.deals._bulk_calls(calls)
 
     async def get_entities_by_links(
         self,

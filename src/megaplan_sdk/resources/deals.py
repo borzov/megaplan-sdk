@@ -6,7 +6,7 @@ import builtins
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any, cast
 
-from megaplan_sdk.cache import EntityCache
+from megaplan_sdk.cache import EntityCache, invalidate_after_write
 from megaplan_sdk.constants import (
     DEFAULT_SORT_RECENT,
     ContentType,
@@ -346,7 +346,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
             Updated deal.
         """
         path = self._build_path("api", "v3", "deal", str(deal_id), "applyTransition")
-        with self._invalidate_after_write("deal"):
+        with invalidate_after_write(self._cache, "deal"):
             response = await self._http.post(path, json_data={"transition": transition_id})
         return Deal(**response["data"])
 
@@ -361,7 +361,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
             Updated deal.
         """
         path = self._build_path("api", "v3", "deal", str(deal_id), "applyTrigger")
-        with self._invalidate_after_write("deal"):
+        with invalidate_after_write(self._cache, "deal"):
             response = await self._http.post(path, json_data={"trigger": trigger_id})
         return Deal(**response["data"])
 

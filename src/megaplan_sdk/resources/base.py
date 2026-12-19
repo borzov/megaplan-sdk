@@ -1,10 +1,10 @@
 """Base resource class for Megaplan API resources."""
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 
+from megaplan_sdk.cache import invalidate_after_write
 from megaplan_sdk.constants import ContentType
 from megaplan_sdk.exceptions import AuthorizationError, MegaplanError, NotFoundError
 from megaplan_sdk.http_client import HTTPClient
@@ -328,15 +328,6 @@ class BaseResource(
         response = await self._http.get(path, params=params)
         return model_class(**response["data"])
 
-    @contextmanager
-    def _invalidate_after_write(self, entity_type: str) -> Iterator[None]:
-        """Discard stale reads even if the server response was lost."""
-        try:
-            yield
-        finally:
-            if self._cache:
-                self._cache.clear_type(content_type_for(entity_type))
-
     async def _update_entity(
         self,
         entity_type: str,
@@ -356,7 +347,7 @@ class BaseResource(
             Updated entity instance.
         """
         path = self._build_path("api", "v3", entity_type, str(entity_id))
-        with self._invalidate_after_write(entity_type):
+        with invalidate_after_write(self._cache, entity_type):
             response = await self._http.post(path, json_data=data)
         return model_class(**response["data"])
 
@@ -372,7 +363,7 @@ class BaseResource(
             entity_id: Entity identifier.
         """
         path = self._build_path("api", "v3", entity_type, str(entity_id))
-        with self._invalidate_after_write(entity_type):
+        with invalidate_after_write(self._cache, entity_type):
             await self._http.delete(path)
 
     async def _get_entity_cached(
@@ -462,41 +453,8 @@ class BaseResource(
             ... )
             >>> # employees = {123: Employee(...), 456: Employee(...)}
         """
-        # Collect unique IDs (filter out None and extract id attribute)
-        unique_ids: set[int] = set()
-        for entity in entities:
-            if entity is not None and hasattr(entity, "id"):
-                unique_ids.add(entity.id)
-
-        if not unique_ids:
-            return {}
-
-        content_type = self._entity_type_to_content_type(entity_type)
-        result: dict[int, T] = {}
-        ids_to_fetch: set[int] = set()
-
-        # Check cache for each ID
-        for entity_id in unique_ids:
-            cached = self._cache_get(content_type, entity_id, model_class)
-            if cached is not None:
-                result[entity_id] = cached
-            else:
-                ids_to_fetch.add(entity_id)
-
-        # Fetch missing entities in parallel
-        if ids_to_fetch:
-            fetch_tasks = [
-                self._get_entity_cached(entity_type, entity_id, model_class, use_cache=True)
-                for entity_id in ids_to_fetch
-            ]
-            fetched = await asyncio.gather(*fetch_tasks, return_exceptions=True)
-
-            for entity_id, entity in zip(ids_to_fetch, fetched, strict=True):
-                if not isinstance(entity, Exception):
-                    result[entity_id] = entity  # type: ignore[assignment]
-                # Ignore exceptions during batch loading
-
-        return result
+        ids = [entity.id for entity in entities if hasattr(entity, "id")]
+        return await self._get_many_individual(entity_type, ids, model_class, best_effort=True)
 
     async def _bulk_get_entities_by_links(
         self, links: list[dict[str, Any]]
@@ -545,12 +503,14 @@ class BaseResource(
                     self._cache_put(content_type, entity_id, entity)
         return result
 
-    async def _get_many_sequential(
+    async def _get_many_individual(
         self,
         entity_type: str,
         ids: list[int],
         model_class: type[T],
         use_cache: bool = True,
+        *,
+        best_effort: bool = False,
     ) -> dict[int, T]:
         """Fetch entities by id via parallel single gets, keyed by id.
 
@@ -570,6 +530,8 @@ class BaseResource(
             )
             for entity_id, entity in zip(batch, fetched, strict=True):
                 if isinstance(entity, (NotFoundError, AuthorizationError)):
+                    continue
+                if best_effort and isinstance(entity, Exception):
                     continue
                 if isinstance(entity, BaseException):
                     raise entity
@@ -640,13 +602,15 @@ class BaseResource(
                 for call in calls
             ],
         }
-        response = await self._http.post(
-            self._build_path("api", "v3", "bulk"),
-            json_data=payload,
-            retry_on_error=all(
-                call["method"] in {"GET", "HEAD", "OPTIONS"} for call in payload["calls"]
-            ),
-        )
+        writes = [
+            call["url"]
+            for call in payload["calls"]
+            if call["method"] not in {"GET", "HEAD", "OPTIONS"}
+        ]
+        with invalidate_after_write(self._cache, *writes):
+            response = await self._http.post(
+                self._build_path("api", "v3", "bulk"), json_data=payload, retry_on_error=not writes
+            )
         return [BulkCallResult.from_payload(item) for item in response.get("data") or []]
 
     async def _get_linked_entities(

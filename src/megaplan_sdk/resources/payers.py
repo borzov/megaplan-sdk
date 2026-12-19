@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from os import PathLike
 from typing import Any, Literal, overload
 
-from megaplan_sdk.cache import EntityCache
+from megaplan_sdk.cache import EntityCache, invalidate_after_write
 from megaplan_sdk.models.payer import Payer, PayerCreate, PayerPatch
 from megaplan_sdk.models.update import UpdatePreview
 from megaplan_sdk.pagination import Page
@@ -19,11 +19,8 @@ from megaplan_sdk.updates import apply_update, normalize_patch, prepare_update
 @contextmanager
 def invalidate_payer_cache(cache: EntityCache | None) -> Iterator[None]:
     """Discard payer lookups after a write, including an unknown write outcome."""
-    try:
+    with invalidate_after_write(cache, "payer"):
         yield
-    finally:
-        if cache is not None:
-            cache.clear_type("Payer")
 
 
 class PayersResource(BaseResource):
@@ -217,8 +214,7 @@ class PayersResource(BaseResource):
         Note:
             This calls the server deletion endpoint; it is not a preview.
         """
-        with invalidate_payer_cache(self._cache):
-            await self._delete_entity("payer", payer_id)
+        await self._delete_entity("payer", payer_id)
 
     async def extra_fields(
         self,
