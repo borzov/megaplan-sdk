@@ -16,6 +16,7 @@ from megaplan_sdk.models.project import Project, ProjectFullDetails
 from megaplan_sdk.models.task import Task
 from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.pagination import Page
+from megaplan_sdk.resources._actions import ProjectAction, perform_action
 from megaplan_sdk.resources._expand import ExpandRule
 from megaplan_sdk.resources.base import BaseResource
 from megaplan_sdk.resources.full_details import FullDetailsMixin, RelatedDataConfig
@@ -322,6 +323,55 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
             Project details.
         """
         return await self._get_entity("project", project_id, Project, fields=fields)
+
+    async def do_action(
+        self,
+        project_id: int,
+        action: ProjectAction,
+        *,
+        text: str | None = None,
+        check_todos: bool | None = None,
+    ) -> Project:
+        """Run an API action and return the updated project.
+
+        Args:
+            project_id: Positive project identifier.
+            action: API action code allowed for this resource.
+            text: Optional message for the action.
+            check_todos: Ask the server to check unfinished todos.
+        """
+        data = await perform_action(
+            self._http, self._cache, "Project", project_id, action, text, check_todos
+        )
+        return Project.model_validate(data)
+
+    async def finish(self, project_id: int, *, text: str | None = None) -> Project:
+        """Apply act_done and return the updated project."""
+        return await self.do_action(project_id, "act_done", text=text)
+
+    async def pause(self, project_id: int, *, text: str | None = None) -> Project:
+        """Apply act_pause and return the updated project."""
+        return await self.do_action(project_id, "act_pause", text=text)
+
+    async def resume(self, project_id: int, *, text: str | None = None) -> Project:
+        """Apply act_resume and return the updated project."""
+        return await self.do_action(project_id, "act_resume", text=text)
+
+    async def cancel(self, project_id: int, *, text: str | None = None) -> Project:
+        """Apply act_cancel and return the updated project."""
+        return await self.do_action(project_id, "act_cancel", text=text)
+
+    async def renew(self, project_id: int, *, text: str | None = None) -> Project:
+        """Apply act_renew and return the updated project."""
+        return await self.do_action(project_id, "act_renew", text=text)
+
+    async def accept_work(self, project_id: int, *, text: str | None = None) -> Project:
+        """Apply act_accept_work and return the updated project."""
+        return await self.do_action(project_id, "act_accept_work", text=text)
+
+    async def reject_work(self, project_id: int, *, text: str | None = None) -> Project:
+        """Apply act_reject_work and return the updated project."""
+        return await self.do_action(project_id, "act_reject_work", text=text)
 
     async def update(self, project_id: int, project_data: dict[str, Any]) -> Project:
         """Update project.

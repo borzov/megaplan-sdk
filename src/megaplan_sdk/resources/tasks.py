@@ -21,6 +21,7 @@ from megaplan_sdk.models.task import Task, TaskFullDetails
 from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.pagination import Page
 from megaplan_sdk.registry import filter_content_type_for
+from megaplan_sdk.resources._actions import TaskAction, perform_action
 from megaplan_sdk.resources._expand import ExpandRule
 from megaplan_sdk.resources.base import BaseResource
 from megaplan_sdk.resources.full_details import FullDetailsMixin, RelatedDataConfig
@@ -386,6 +387,81 @@ class TasksResource(BaseResource, FullDetailsMixin):
             >>> tasks[1006174].name
         """
         return await self._get_many_via_bulk(ContentType.TASK, ids, Task, use_cache)
+
+    async def do_action(
+        self,
+        task_id: int,
+        action: TaskAction,
+        *,
+        text: str | None = None,
+        check_todos: bool | None = None,
+        next_tasks_status: str | None = None,
+    ) -> Task:
+        """Run an API action and return the updated task.
+
+        Args:
+            task_id: Positive task identifier.
+            action: API action code allowed for this resource.
+            text: Optional message for the action.
+            check_todos: Ask the server to check unfinished todos.
+            next_tasks_status: Status for successor tasks.
+        """
+        data = await perform_action(
+            self._http, self._cache, "Task", task_id, action, text, check_todos, next_tasks_status
+        )
+        return Task.model_validate(data)
+
+    async def finish(self, task_id: int, *, text: str | None = None) -> Task:
+        """Apply act_done and return the updated task."""
+        return await self.do_action(task_id, "act_done", text=text)
+
+    async def pause(self, task_id: int, *, text: str | None = None) -> Task:
+        """Apply act_pause and return the updated task."""
+        return await self.do_action(task_id, "act_pause", text=text)
+
+    async def resume(self, task_id: int, *, text: str | None = None) -> Task:
+        """Apply act_resume and return the updated task."""
+        return await self.do_action(task_id, "act_resume", text=text)
+
+    async def cancel(self, task_id: int, *, text: str | None = None) -> Task:
+        """Apply act_cancel and return the updated task."""
+        return await self.do_action(task_id, "act_cancel", text=text)
+
+    async def renew(self, task_id: int, *, text: str | None = None) -> Task:
+        """Apply act_renew and return the updated task."""
+        return await self.do_action(task_id, "act_renew", text=text)
+
+    async def accept_work(self, task_id: int, *, text: str | None = None) -> Task:
+        """Apply act_accept_work and return the updated task."""
+        return await self.do_action(task_id, "act_accept_work", text=text)
+
+    async def reject_work(self, task_id: int, *, text: str | None = None) -> Task:
+        """Apply act_reject_work and return the updated task."""
+        return await self.do_action(task_id, "act_reject_work", text=text)
+
+    async def accept(self, task_id: int, *, text: str | None = None) -> Task:
+        """Apply act_accept_task and return the updated task."""
+        return await self.do_action(task_id, "act_accept_task", text=text)
+
+    async def reject(self, task_id: int, *, text: str | None = None) -> Task:
+        """Apply act_reject_task and return the updated task."""
+        return await self.do_action(task_id, "act_reject_task", text=text)
+
+    async def accept_deadline(self, task_id: int, *, text: str | None = None) -> Task:
+        """Apply act_accept_deadline and return the updated task."""
+        return await self.do_action(task_id, "act_accept_deadline", text=text)
+
+    async def reject_deadline(self, task_id: int, *, text: str | None = None) -> Task:
+        """Apply act_reject_deadline and return the updated task."""
+        return await self.do_action(task_id, "act_reject_deadline", text=text)
+
+    async def delegate(self, task_id: int, *, text: str | None = None) -> Task:
+        """Apply act_delegate and return the updated task."""
+        return await self.do_action(task_id, "act_delegate", text=text)
+
+    async def take(self, task_id: int, *, text: str | None = None) -> Task:
+        """Apply act_takeup and return the updated task."""
+        return await self.do_action(task_id, "act_takeup", text=text)
 
     async def update(self, task_id: int, task_data: dict[str, Any]) -> Task:
         """Update task.
