@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -104,7 +105,7 @@ class NotificationsResource(BaseResource):
             Notification objects.
         """
         notification: Notification
-        async for notification in self._iterate_generic(  # type: ignore[valid-type]
+        async for notification in self._iterate_generic(
             ContentType.NOTIFICATION,
             self.list,
             limit,
@@ -124,7 +125,7 @@ class NotificationsResource(BaseResource):
         response = await self._http.get(path)
         return NotificationCounter(**response.get("data", {}))
 
-    async def activity_types(self) -> list[NotificationType]:
+    async def activity_types(self) -> builtins.list[NotificationType]:
         """Get available notification types.
 
         Returns:

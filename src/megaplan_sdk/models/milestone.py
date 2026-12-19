@@ -32,7 +32,8 @@ class Milestone(BaseEntity, TimestampMixin):
         updated_at: Last update timestamp.
     """
 
-    id: int | None = None  # Override BaseEntity to make id optional for creation
+    # Drafts are BaseEntity instances for compatibility, but have no server ID yet.
+    id: int | None = None  # type: ignore[assignment]
     content_type: str = Field(alias="contentType", default="Milestone")
     name: str | None = None
     description: str | None = None

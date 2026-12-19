@@ -4,12 +4,25 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
 if TYPE_CHECKING:
     from pydantic import BaseModel
 
-    from megaplan_sdk.resources.base import BaseResource
+T = TypeVar("T")
+Details = TypeVar("Details", bound="BaseModel")
+
+
+class _DetailsHost(Protocol):
+    _default_comments_limit: int | None
+    _default_history_limit: int | None
+
+    async def _get_entity_cached(
+        self, entity_type: str, entity_id: int, model_class: type[T], use_cache: bool = True
+    ) -> T: ...
+    async def _fetch_details_parallel(self, fetch_map: dict[str, Any]) -> dict[str, Any]: ...
+    async def _resolve_comment_owners(self, comments: list[Any]) -> None: ...
+    async def _resolve_employee_entities(self, items: list[Any]) -> list[Any]: ...
 
 
 @dataclass
@@ -45,7 +58,7 @@ class FullDetailsMixin:
     """Mixin for implementing get_full_details with configurable related data loading."""
 
     async def _get_full_details_generic(
-        self: BaseResource,
+        self: _DetailsHost,
         entity_id: int,
         entity_getter: str,
         full_details_class: type[BaseModel],
@@ -119,6 +132,7 @@ class FullDetailsMixin:
                     entity_ref = getattr(main_entity, item_config.entity_field, None)
                     if entity_ref and hasattr(entity_ref, "id"):
                         # Import model class based on entity_type
+                        model_class: type[BaseModel]
                         if item_config.entity_type == "employee":
                             from megaplan_sdk.models.employee import Employee
 
@@ -161,12 +175,12 @@ class FullDetailsMixin:
         return full_details_class(**details_kwargs)
 
     async def _finalize_full_details(
-        self: BaseResource,
-        details: Any,
+        self: _DetailsHost,
+        details: Details,
         *,
         resolve_participants: bool,
         expand_comment_owners: bool = False,
-    ) -> Any:
+    ) -> Details:
         """Apply the shared post-processing tail of get_full_details.
 
         Comment authors are resolved before participants, matching the order
@@ -191,8 +205,8 @@ class FullDetailsMixin:
         Returns:
             The same ``details`` instance, with the resolved fields replaced.
         """
-        if expand_comment_owners and getattr(details, "comments", None):
-            await self._resolve_comment_owners(details.comments)
+        if expand_comment_owners and (comments := getattr(details, "comments", None)):
+            await self._resolve_comment_owners(comments)
         if resolve_participants:
             # Class fields, not the instance: getattr/hasattr follow the proxy.
             declared = getattr(type(details), "model_fields", {})

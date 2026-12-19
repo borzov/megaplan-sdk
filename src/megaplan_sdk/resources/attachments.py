@@ -31,6 +31,7 @@ class AttachmentsResource(BaseResource):
         stored in ``model_extra`` on ``BaseEntity`` references), plain dicts,
         or the path/URL string itself.
         """
+        path: str | None
         if isinstance(attach, str):
             path = attach
         elif isinstance(attach, dict):

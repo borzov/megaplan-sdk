@@ -48,6 +48,9 @@ Issues = "https://github.com/borzov/megaplan-sdk/issues"
 where = ["src"]
 include = ["megaplan_sdk*"]
 
+[tool.setuptools.package-data]
+megaplan_sdk = ["py.typed"]
+
 [tool.mypy]
 python_version = "3.11"
 strict = true
@@ -74,14 +77,6 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = "httpx.*"
 ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-module = "megaplan_sdk.models.*"
-ignore_errors = true
-
-[[tool.mypy.overrides]]
-module = "megaplan_sdk.resources.*"
-ignore_errors = true
 
 [tool.ruff]
 line-length = 100

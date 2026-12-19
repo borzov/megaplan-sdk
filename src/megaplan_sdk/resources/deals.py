@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import builtins
 from collections.abc import AsyncIterator
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
+from megaplan_sdk.cache import EntityCache
 from megaplan_sdk.constants import (
     DEFAULT_SORT_RECENT,
     ContentType,
 )
 from megaplan_sdk.helpers import normalize_state_name
+from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.logging_config import logger
 from megaplan_sdk.models.comment import Comment
 from megaplan_sdk.models.contractor import Contractor
@@ -24,6 +27,9 @@ from megaplan_sdk.resources.base import BaseResource
 from megaplan_sdk.resources.full_details import FullDetailsMixin, RelatedDataConfig
 from megaplan_sdk.types import FilterType
 
+if TYPE_CHECKING:
+    from megaplan_sdk.models.history import LinkEvent
+
 
 class DealsResource(BaseResource, FullDetailsMixin):
     """Deal milestones are available through linked tasks or projects on the verified account."""
@@ -31,6 +37,41 @@ class DealsResource(BaseResource, FullDetailsMixin):
     _page_content_type = ContentType.DEAL
     _history_entity_type = "deal"
     _history_id_param = "deal_id"
+
+    if TYPE_CHECKING:
+        # IdParamMeta binds these keywords at runtime.
+        async def get_history(
+            self,
+            deal_id: int,
+            limit: int | None = None,
+            page_after: dict[str, Any] | None = None,
+            page_before: dict[str, Any] | None = None,
+            page_with: dict[str, Any] | None = None,
+            raw: bool = False,
+        ) -> list[Any]: ...
+        def iterate_history(
+            self,
+            deal_id: int,
+            limit: int = 100,
+            raw: bool = False,
+        ) -> AsyncIterator[Any]: ...
+        async def get_link_events(
+            self,
+            deal_id: int,
+            since_id: int | None = None,
+            since_time: str | None = None,
+            limit: int = 100,
+        ) -> list[LinkEvent]: ...
+        async def search_history(
+            self,
+            deal_id: int,
+            query: str,
+            limit: int | None = None,
+            page_after: dict[str, Any] | None = None,
+            page_before: dict[str, Any] | None = None,
+            page_with: dict[str, Any] | None = None,
+        ) -> list[dict[str, Any]]: ...
+
     _filter_content_type = filter_content_type_for("deal")
     _default_sort = list(DEFAULT_SORT_RECENT)
 
@@ -41,11 +82,11 @@ class DealsResource(BaseResource, FullDetailsMixin):
 
     def __init__(
         self,
-        http_client,
-        cache=None,
+        http_client: HTTPClient,
+        cache: EntityCache | None = None,
         default_comments_limit: int | None = None,
         default_history_limit: int | None = None,
-    ):
+    ) -> None:
         """Initialize deals resource.
 
         Args:
@@ -202,7 +243,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
 
         # Convert filter ID to object format if needed
         processed_filter = filter
-        if filter is not None and isinstance(filter, int | str) and not isinstance(filter, dict):
+        if isinstance(filter, int | str):
             # Convert ID to filter object format
             processed_filter = {"contentType": self._filter_content_type, "id": str(filter)}
 
@@ -242,7 +283,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
         return await self._expand_references(deals, expand)
 
     @staticmethod
-    def _fields_for_state_filter(fields: Any) -> list[Any]:
+    def _fields_for_state_filter(fields: Any) -> builtins.list[Any]:
         if fields is not None and not isinstance(fields, (list, tuple)):
             raise ValueError("state_in requires fields to be a list or tuple")
         values = list(fields or [])
@@ -250,7 +291,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
             values.append("state")
         return values
 
-    async def get(self, deal_id: int, fields: list[str] | None = None) -> Deal:
+    async def get(self, deal_id: int, fields: builtins.list[str] | None = None) -> Deal:
         """Get deal by ID.
 
         Args:
@@ -262,7 +303,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
         """
         return await self._get_entity("deal", deal_id, Deal, fields=fields)
 
-    async def get_many(self, ids: list[int], use_cache: bool = True) -> dict[int, Deal]:
+    async def get_many(self, ids: builtins.list[int], use_cache: bool = True) -> dict[int, Deal]:
         """Batch-fetch deals by id via the bulk endpoint (#FR-1).
 
         Args:
@@ -324,7 +365,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
             response = await self._http.post(path, json_data={"trigger": trigger_id})
         return Deal(**response["data"])
 
-    async def get_status_history(self, deal_id: int) -> list[dict[str, Any]]:
+    async def get_status_history(self, deal_id: int) -> builtins.list[dict[str, Any]]:
         """Get status change history for deal.
 
         Args:
@@ -335,7 +376,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
         """
         path = self._build_path("api", "v3", "deal", str(deal_id), "statusHistory")
         response = await self._http.get(path)
-        data: list[dict[str, Any]] = response.get("data", [])
+        data: builtins.list[dict[str, Any]] = response.get("data", [])
         return data
 
     async def check_exists(
@@ -343,7 +384,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
         filter: FilterType | None = None,
         status: ProgramState | dict[str, Any] | None = None,
         query: str | None = None,
-        deal: dict[str, Any] | None = None,
+        deal: dict[str, Any] | Deal | None = None,
     ) -> bool:
         """Check if deal exists.
 
@@ -406,6 +447,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
 
         # Normalize deal parameter
         if deal:
+            params["deal"] = deal
             if hasattr(deal, "model_dump"):
                 params["deal"] = deal.model_dump(by_alias=True)
             elif isinstance(deal, dict):
@@ -416,13 +458,12 @@ class DealsResource(BaseResource, FullDetailsMixin):
                     for key, value in deal.items()
                 }
                 params["deal"] = normalized_deal
-            else:
-                params["deal"] = deal
 
         # Execute API call with error handling
         try:
             response = await self._http.get(path, params=params if params else None)
-            return response.get("data", {}).get("exists", False)
+            exists: bool = response.get("data", {}).get("exists", False)
+            return exists
         except Exception as e:
             from megaplan_sdk.exceptions import ServerError
             from megaplan_sdk.logging_config import logger
@@ -455,7 +496,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
             names = {normalize_state_name(s) for s in state_in}
             kwargs["fields"] = self._fields_for_state_filter(kwargs.get("fields"))
         deal: Deal
-        async for deal in self._iterate_generic(  # type: ignore[valid-type]
+        async for deal in self._iterate_generic(
             ContentType.DEAL,
             self.list,
             limit,
@@ -473,7 +514,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
         page_after: dict[str, Any] | None = None,
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
-    ) -> list[Comment]:
+    ) -> builtins.list[Comment]:
         """Get comments for a deal. See ``HistoryMixin._comments_of_entity``."""
         return await self._comments_of_entity(deal_id, limit, page_after, page_before, page_with)
 
@@ -482,7 +523,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
         deal_id: int,
         limit: int | None = None,
         page_after: dict[str, Any] | None = None,
-    ) -> list[Todo]:
+    ) -> builtins.list[Todo]:
         """Get todos attached to this deal. See ``EntityTodosMixin._todos_of_entity``."""
         return await self._todos_of_entity(deal_id, limit, page_after)
 
@@ -493,7 +534,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
         page_after: dict[str, Any] | None = None,
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
-    ) -> list[Any]:
+    ) -> builtins.list[Any]:
         """Get auditors for a deal.
 
         Args:
@@ -573,9 +614,9 @@ class DealsResource(BaseResource, FullDetailsMixin):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Deal]:
+    ) -> builtins.list[Deal]:
         """Get deals currently linked to this deal.
 
         Args:
@@ -612,9 +653,9 @@ class DealsResource(BaseResource, FullDetailsMixin):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Task]:
+    ) -> builtins.list[Task]:
         """Get tasks linked to this deal.
 
         The task list endpoint cannot answer this — there is no tasks-by-deal
@@ -655,9 +696,9 @@ class DealsResource(BaseResource, FullDetailsMixin):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Task]:
+    ) -> builtins.list[Task]:
         """Get the deal's actual (not finished/dropped) linked tasks.
 
         Args:
@@ -686,7 +727,9 @@ class DealsResource(BaseResource, FullDetailsMixin):
             only_requested_fields=only_requested_fields,
         )
 
-    async def get_linked_deals_many(self, deal_ids: list[int]) -> dict[int, list[Deal]]:
+    async def get_linked_deals_many(
+        self, deal_ids: builtins.list[int]
+    ) -> dict[int, builtins.list[Deal]]:
         """Get linked deals for several deals in one HTTP request.
 
         Removes the N+1 pattern when walking a portfolio or a link graph: the
@@ -713,7 +756,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
                 for deal_id in deal_ids
             ]
         )
-        linked: dict[int, list[Deal]] = {}
+        linked: dict[int, builtins.list[Deal]] = {}
         for deal_id, result in zip(deal_ids, results, strict=False):
             if not result.is_success:
                 logger.warning(
@@ -723,7 +766,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
             linked[deal_id] = [Deal(**item) for item in result.data or []]
         return linked
 
-    async def get_based_on_linked_deals(self, deal_id: int) -> list[int]:
+    async def get_based_on_linked_deals(self, deal_id: int) -> builtins.list[int]:
         """Get ids of deals created on the basis of this deal.
 
         Args:
@@ -836,9 +879,9 @@ class DealsResource(BaseResource, FullDetailsMixin):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Employee]:
+    ) -> builtins.list[Employee]:
         """Get all participants of a deal.
 
         Returns complete list of participants including responsible and

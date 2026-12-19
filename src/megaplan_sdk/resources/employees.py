@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import builtins
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from megaplan_sdk.constants import ContentType
 from megaplan_sdk.exceptions import MegaplanError
@@ -15,6 +16,9 @@ from megaplan_sdk.pagination import Page
 from megaplan_sdk.resources._expand import ExpandRule
 from megaplan_sdk.resources.base import BaseResource
 
+if TYPE_CHECKING:
+    from megaplan_sdk.models.history import LinkEvent
+
 
 class EmployeesResource(BaseResource):
     """Resource for working with employees."""
@@ -22,6 +26,40 @@ class EmployeesResource(BaseResource):
     _page_content_type = ContentType.EMPLOYEE
     _history_entity_type = "employee"
     _history_id_param = "employee_id"
+
+    if TYPE_CHECKING:
+        # IdParamMeta binds these keywords at runtime.
+        async def get_history(
+            self,
+            employee_id: int,
+            limit: int | None = None,
+            page_after: dict[str, Any] | None = None,
+            page_before: dict[str, Any] | None = None,
+            page_with: dict[str, Any] | None = None,
+            raw: bool = False,
+        ) -> list[Any]: ...
+        def iterate_history(
+            self,
+            employee_id: int,
+            limit: int = 100,
+            raw: bool = False,
+        ) -> AsyncIterator[Any]: ...
+        async def get_link_events(
+            self,
+            employee_id: int,
+            since_id: int | None = None,
+            since_time: str | None = None,
+            limit: int = 100,
+        ) -> list[LinkEvent]: ...
+        async def search_history(
+            self,
+            employee_id: int,
+            query: str,
+            limit: int | None = None,
+            page_after: dict[str, Any] | None = None,
+            page_before: dict[str, Any] | None = None,
+            page_with: dict[str, Any] | None = None,
+        ) -> list[dict[str, Any]]: ...
 
     # Replace mode: no details model — loaded entities replace the reference
     # fields on immutable copies, the public return type stays list[Employee].
@@ -148,7 +186,7 @@ class EmployeesResource(BaseResource):
         return await self._expand_references(employees, expand)
 
     async def _iterate_staff(
-        self, params: dict[str, Any], expand: list[str] | None
+        self, params: dict[str, Any], expand: builtins.list[str] | None
     ) -> AsyncIterator[Employee]:
         """Walk both directories once, applying a public cursor to the combined order."""
         params = dict(params)
@@ -217,7 +255,7 @@ class EmployeesResource(BaseResource):
         if waiting_for is not None:
             raise ValueError("page_after employee is absent from both directories")
 
-    async def get(self, employee_id: int) -> Employee:
+    async def get(self, employee_id: int | str) -> Employee:
         """Get employee by ID.
 
         Args:
@@ -276,7 +314,9 @@ class EmployeesResource(BaseResource):
         response = await self._http.get(path)
         return Employee(**response["data"])
 
-    async def get_many(self, ids: list[int], use_cache: bool = True) -> dict[int, Employee]:
+    async def get_many(
+        self, ids: builtins.list[int], use_cache: bool = True
+    ) -> dict[int, Employee]:
         """Batch-fetch employees by id (#FR-1).
 
         The bulk endpoint 500s on Employee links (server bug), so this falls
@@ -334,8 +374,7 @@ class EmployeesResource(BaseResource):
             async for employee in self._iterate_staff(params or {}, expand):
                 yield employee
             return
-        employee: Employee
-        async for employee in self._iterate_generic(  # type: ignore[valid-type]
+        async for employee in self._iterate_generic(
             ContentType.EMPLOYEE,
             self.list,
             limit,
@@ -348,6 +387,6 @@ class EmployeesResource(BaseResource):
         employee_id: int,
         limit: int | None = None,
         page_after: dict[str, Any] | None = None,
-    ) -> list[Todo]:
+    ) -> builtins.list[Todo]:
         """Get todos attached to this employee. See ``EntityTodosMixin._todos_of_entity``."""
         return await self._todos_of_entity(employee_id, limit, page_after)

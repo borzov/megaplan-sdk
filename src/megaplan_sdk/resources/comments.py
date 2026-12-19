@@ -275,7 +275,7 @@ class CommentsResource(BaseResource):
             ...     print(comment.content)
         """
         comment: Comment
-        async for comment in self._iterate_generic(  # type: ignore[valid-type]
+        async for comment in self._iterate_generic(
             "Comment",
             self.list,
             limit,

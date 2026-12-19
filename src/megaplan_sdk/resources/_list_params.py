@@ -17,9 +17,13 @@ from megaplan_sdk.list_fields import validate_list_options
 class _ListParamsHost(Protocol):
     """Members `ListParamsMixin` requires from the resource it is mixed into."""
 
-    _page_content_type: str | None
-    _Q_ALLOWED_FIELDS: tuple[str, ...]
-    _filter_content_type: str | None
+    @property
+    def _page_content_type(self) -> str | None: ...
+    @property
+    def _Q_ALLOWED_FIELDS(self) -> tuple[str, ...]: ...
+    @property
+    def _filter_content_type(self) -> str | None: ...
+
     _default_sort: ClassVar[list[dict[str, str]]]
 
     def _normalize_base_entity(self, entity: dict[str, Any] | Any) -> dict[str, Any]: ...
@@ -183,6 +187,8 @@ class ListParamsMixin:
         if q is not None:
             if filter is not None:
                 raise ValueError("Pass either `q` or `filter`, not both.")
+            if self._filter_content_type is None:
+                raise ValueError("This resource does not support q")
             filter = self._q_to_filter(self._filter_content_type, q, q_in or ["name"])
             q = None
         return filter, q, sort_by

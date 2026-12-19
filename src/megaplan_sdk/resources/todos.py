@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import builtins
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from megaplan_sdk.constants import ContentType
 from megaplan_sdk.models.base import BaseEntity
@@ -15,6 +16,9 @@ from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.registry import filter_content_type_for
 from megaplan_sdk.resources._expand import ExpandRule
 from megaplan_sdk.resources.base import BaseResource
+
+if TYPE_CHECKING:
+    from megaplan_sdk.models.history import LinkEvent
 
 
 class TodosResource(BaseResource):
@@ -47,6 +51,41 @@ class TodosResource(BaseResource):
     _page_content_type = ContentType.TODO
     _history_entity_type = "todo"
     _history_id_param = "todo_id"
+
+    if TYPE_CHECKING:
+        # IdParamMeta binds these keywords at runtime.
+        async def get_history(
+            self,
+            todo_id: int,
+            limit: int | None = None,
+            page_after: dict[str, Any] | None = None,
+            page_before: dict[str, Any] | None = None,
+            page_with: dict[str, Any] | None = None,
+            raw: bool = False,
+        ) -> list[Any]: ...
+        def iterate_history(
+            self,
+            todo_id: int,
+            limit: int = 100,
+            raw: bool = False,
+        ) -> AsyncIterator[Any]: ...
+        async def get_link_events(
+            self,
+            todo_id: int,
+            since_id: int | None = None,
+            since_time: str | None = None,
+            limit: int = 100,
+        ) -> list[LinkEvent]: ...
+        async def search_history(
+            self,
+            todo_id: int,
+            query: str,
+            limit: int | None = None,
+            page_after: dict[str, Any] | None = None,
+            page_before: dict[str, Any] | None = None,
+            page_with: dict[str, Any] | None = None,
+        ) -> list[dict[str, Any]]: ...
+
     _filter_content_type = filter_content_type_for("todo")
 
     _expand_rules = {
@@ -315,7 +354,7 @@ class TodosResource(BaseResource):
             Todo objects.
         """
         todo: Todo
-        async for todo in self._iterate_generic(  # type: ignore[valid-type]
+        async for todo in self._iterate_generic(
             ContentType.TODO,
             self.list,
             limit,
@@ -323,7 +362,7 @@ class TodosResource(BaseResource):
         ):
             yield todo
 
-    async def get(self, todo_id: int, fields: list[str] | None = None) -> Todo:
+    async def get(self, todo_id: int, fields: builtins.list[str] | None = None) -> Todo:
         """Get a single todo by id.
 
         Args:
@@ -335,7 +374,7 @@ class TodosResource(BaseResource):
         """
         return await self._get_entity("todo", todo_id, Todo, fields=fields)
 
-    async def search(self, q: str) -> list[BaseEntity]:
+    async def search(self, q: str) -> builtins.list[BaseEntity]:
         """Search todos by free text.
 
         Args:
@@ -348,7 +387,9 @@ class TodosResource(BaseResource):
         path = self._build_path("api", "v3", "todo", "search")
         return await self._get_list(path, BaseEntity, {"q": q})
 
-    async def busy_days(self, filter: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    async def busy_days(
+        self, filter: dict[str, Any] | None = None
+    ) -> builtins.list[dict[str, Any]]:
         """Get an aggregate of busy days.
 
         Args:
@@ -377,7 +418,7 @@ class TodosResource(BaseResource):
         response = await self._http.get(path, params=params)
         return self._parse_list_response(response)
 
-    async def get_comments(self, todo_id: int) -> list[Comment]:
+    async def get_comments(self, todo_id: int) -> builtins.list[Comment]:
         """Get comments for a todo.
 
         Args:
@@ -388,7 +429,7 @@ class TodosResource(BaseResource):
         """
         return await self._get_entity_comments("todo", todo_id)
 
-    async def get_linked_deals(self, todo_id: int) -> list[Deal]:
+    async def get_linked_deals(self, todo_id: int) -> builtins.list[Deal]:
         """Get deals linked to a todo.
 
         Args:
@@ -399,7 +440,7 @@ class TodosResource(BaseResource):
         """
         return await self._get_linked_entities(todo_id, "deals", Deal)
 
-    async def get_linked_tasks(self, todo_id: int) -> list[Task]:
+    async def get_linked_tasks(self, todo_id: int) -> builtins.list[Task]:
         """Get tasks linked to a todo.
 
         Args:

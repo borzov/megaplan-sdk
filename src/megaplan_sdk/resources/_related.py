@@ -39,6 +39,8 @@ class _RelatedHost(Protocol):
         only_requested_fields: bool | None = None,
         page_content_type: str | None = None,
         page: Any | None = None,
+        list_route: str | None = None,
+        fields_strict: bool = False,
         **extra_params: Any,
     ) -> dict[str, Any]: ...
 
@@ -101,7 +103,7 @@ class RelatedMixin:
             return None
 
         refs = [
-            BaseEntity(**{"contentType": ContentType.EMPLOYEE, "id": employee_id})
+            BaseEntity(contentType=ContentType.EMPLOYEE, id=employee_id)
             for item in items
             if (employee_id := _employee_id(item)) is not None
         ]

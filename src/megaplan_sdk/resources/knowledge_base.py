@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import builtins
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
@@ -104,7 +105,7 @@ class KnowledgeBaseResource(BaseResource):
             KnowledgeBase section objects.
         """
         section: KnowledgeBase
-        async for section in self._iterate_generic(  # type: ignore[valid-type]
+        async for section in self._iterate_generic(
             "KnowledgeBase",
             self.list,
             limit,
@@ -142,7 +143,7 @@ class KnowledgeBaseResource(BaseResource):
             return_exceptions=True,
         )
 
-        articles: list[KnowledgeArticle] = []
+        articles: builtins.list[KnowledgeArticle] = []
         for aid, result in zip(article_ids, fetched, strict=True):
             if isinstance(result, BaseException):
                 logger.warning("Failed to load knowledge article %s: %s", aid, result)

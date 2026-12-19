@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 from typing import Any, TypeVar
 
 from megaplan_sdk.models.contractor import Contractor
@@ -88,8 +89,6 @@ class FiltersResource(BaseResource):
         )
 
         if filters:
-            if params is None:
-                params = {}
             params["filters"] = filters
 
         return await self._get_list(path, BaseFilter, params)
@@ -267,7 +266,7 @@ class FiltersResource(BaseResource):
         entity_type: str,
         filter: dict[str, Any] | int | str,
         query: str | None = None,
-        fields: list[str] | None = None,
+        fields: builtins.list[str] | None = None,
     ) -> FilterExport:
         """Export data by filter.
 
@@ -319,9 +318,9 @@ class FiltersResource(BaseResource):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Employee | Contractor]:
+    ) -> builtins.list[Employee | Contractor]:
         """Get available responsibles for filter.
 
         Returns list of employees and contractors with general director role.
@@ -358,7 +357,7 @@ class FiltersResource(BaseResource):
         response = await self._http.get(path, params=params if params else None)
         data = self._parse_list_response(response)
 
-        result: list[Employee | Contractor] = []
+        result: builtins.list[Employee | Contractor] = []
         for item in data:
             if isinstance(item, dict):
                 content_type = item.get("contentType", "")
@@ -382,9 +381,9 @@ class FiltersResource(BaseResource):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[str]:
+    ) -> builtins.list[str]:
         """Get formula variables for filter.
 
         Returns list of allowed variables for formula-based filtering.

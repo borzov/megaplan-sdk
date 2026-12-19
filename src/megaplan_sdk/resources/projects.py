@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import builtins
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any, cast
 
+from megaplan_sdk.cache import EntityCache
 from megaplan_sdk.constants import ContentType
+from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.models.comment import Comment
 from megaplan_sdk.models.deal import Deal
 from megaplan_sdk.models.employee import Employee
@@ -19,6 +22,7 @@ from megaplan_sdk.resources.full_details import FullDetailsMixin, RelatedDataCon
 from megaplan_sdk.types import FilterType
 
 if TYPE_CHECKING:
+    from megaplan_sdk.models.history import LinkEvent
     from megaplan_sdk.models.milestone import Milestone
     from megaplan_sdk.models.participant import Participant
 
@@ -29,6 +33,40 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
     _page_content_type = ContentType.PROJECT
     _history_entity_type = "project"
     _history_id_param = "project_id"
+
+    if TYPE_CHECKING:
+        # IdParamMeta binds these keywords at runtime.
+        async def get_history(
+            self,
+            project_id: int,
+            limit: int | None = None,
+            page_after: dict[str, Any] | None = None,
+            page_before: dict[str, Any] | None = None,
+            page_with: dict[str, Any] | None = None,
+            raw: bool = False,
+        ) -> list[Any]: ...
+        def iterate_history(
+            self,
+            project_id: int,
+            limit: int = 100,
+            raw: bool = False,
+        ) -> AsyncIterator[Any]: ...
+        async def get_link_events(
+            self,
+            project_id: int,
+            since_id: int | None = None,
+            since_time: str | None = None,
+            limit: int = 100,
+        ) -> list[LinkEvent]: ...
+        async def search_history(
+            self,
+            project_id: int,
+            query: str,
+            limit: int | None = None,
+            page_after: dict[str, Any] | None = None,
+            page_before: dict[str, Any] | None = None,
+            page_with: dict[str, Any] | None = None,
+        ) -> list[dict[str, Any]]: ...
 
     _expand_rules = {
         "responsible": ExpandRule("employee", Employee),
@@ -64,8 +102,8 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
 
     def __init__(
         self,
-        http_client,
-        cache=None,
+        http_client: HTTPClient,
+        cache: EntityCache | None = None,
         default_comments_limit: int | None = None,
         default_history_limit: int | None = None,
     ) -> None:
@@ -273,7 +311,7 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
         projects = await self._get_list(path, Project, params)
         return await self._expand_references(projects, expand)
 
-    async def get(self, project_id: int, fields: list[str] | None = None) -> Project:
+    async def get(self, project_id: int, fields: builtins.list[str] | None = None) -> Project:
         """Get project by ID.
 
         Args:
@@ -313,9 +351,9 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Deal]:
+    ) -> builtins.list[Deal]:
         """Get deals associated with project.
 
         Args:
@@ -354,9 +392,9 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Task]:
+    ) -> builtins.list[Task]:
         """Get tasks (issues) associated with project.
 
         Args:
@@ -395,9 +433,9 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Task]:
+    ) -> builtins.list[Task]:
         """Get actual tasks (issues) associated with project.
 
         Args:
@@ -443,7 +481,7 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
             Project objects.
         """
         project: Project
-        async for project in self._iterate_generic(  # type: ignore[valid-type]
+        async for project in self._iterate_generic(
             ContentType.PROJECT,
             self.list,
             limit,
@@ -458,7 +496,7 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
         page_after: dict[str, Any] | None = None,
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
-    ) -> list[Comment]:
+    ) -> builtins.list[Comment]:
         """Get comments for a project. See ``HistoryMixin._comments_of_entity``."""
         return await self._comments_of_entity(project_id, limit, page_after, page_before, page_with)
 
@@ -467,7 +505,7 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
         project_id: int,
         limit: int | None = None,
         page_after: dict[str, Any] | None = None,
-    ) -> list[Todo]:
+    ) -> builtins.list[Todo]:
         """Get todos attached to this project. See ``EntityTodosMixin._todos_of_entity``."""
         return await self._todos_of_entity(project_id, limit, page_after)
 
@@ -478,7 +516,7 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
         page_after: dict[str, Any] | None = None,
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
-    ) -> list[Any]:
+    ) -> builtins.list[Any]:
         """Get auditors for a project.
 
         Args:
@@ -551,7 +589,7 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
         page_after: dict[str, Any] | None = None,
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
-    ) -> list[Any]:
+    ) -> builtins.list[Any]:
         """Get executors (co-performers) for a project.
 
         Args:
@@ -620,7 +658,7 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
     async def get_milestones(
         self,
         project_id: int,
-    ) -> list[Milestone]:
+    ) -> builtins.list[Milestone]:
         """Get milestones for a project.
 
         Note: Direct endpoint /project/{id}/milestones returns 500 error.
@@ -790,9 +828,9 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Project]:
+    ) -> builtins.list[Project]:
         """Get available parent projects for a new project.
 
         Returns list of projects that can be set as parent
@@ -844,9 +882,9 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Project]:
+    ) -> builtins.list[Project]:
         """Get available parent projects for an existing project.
 
         Returns list of projects that can be set as parent
@@ -895,9 +933,9 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Participant]:
+    ) -> builtins.list[Participant]:
         """Get all participants of a project.
 
         Returns complete list of participants including responsible, executors,

@@ -1,7 +1,7 @@
 """Base resource class for Megaplan API resources."""
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 
@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from megaplan_sdk.cache import EntityCache
     from megaplan_sdk.models.comment import Comment
     from megaplan_sdk.models.contractor import Contractor
+    from megaplan_sdk.models.milestone import Milestone
 
 T = TypeVar("T")
 _EMPLOYEE_CONCURRENCY = 8
@@ -151,7 +152,7 @@ class BaseResource(
         params = {k: v for k, v in kwargs.items() if v is not None}
         return params if params else None
 
-    def _normalize_base_entity(self, entity: dict[str, Any] | Any) -> dict[str, Any]:
+    def _normalize_base_entity(self, entity: Any) -> Any:
         """Normalize BaseEntity to ensure correct format.
 
         Ensures BaseEntity objects have contentType and id in correct format.
@@ -175,7 +176,8 @@ class BaseResource(
 
         # Handle Pydantic models
         if hasattr(entity, "model_dump"):
-            return entity.model_dump(by_alias=True)
+            payload: dict[str, Any] = entity.model_dump(by_alias=True)
+            return payload
 
         # Handle objects with id attribute
         if hasattr(entity, "id"):
@@ -189,7 +191,7 @@ class BaseResource(
     async def _iterate_generic(
         self,
         content_type: str,
-        list_method: Any,  # Method bound to instance, not a standalone Callable
+        list_method: Callable[..., Awaitable[list[T]]],
         limit: int = 100,
         **kwargs: Any,
     ) -> AsyncIterator[T]:
@@ -317,7 +319,7 @@ class BaseResource(
     async def _get_entity(
         self,
         entity_type: str,
-        entity_id: int,
+        entity_id: int | str,
         model_class: type[T],
         fields: list[str] | None = None,
     ) -> T:
@@ -438,7 +440,7 @@ class BaseResource(
         cached = self._cache.get(content_type, entity_id)
         if cached is None:
             return None
-        return model_class(**cached) if isinstance(cached, dict) else cached  # type: ignore[no-any-return]
+        return model_class(**cached) if isinstance(cached, dict) else cached
 
     def _cache_put(self, content_type: str, entity_id: int, entity: Any) -> None:
         """Store an entity in cache as a by-alias dict (the storage format)."""
@@ -891,7 +893,7 @@ class BaseResource(
         entity_type: str,
         entity_id: int,
         milestone_data: Any,
-    ) -> Any:
+    ) -> "Milestone":
         """Generic method to add milestone to any entity (task or project).
 
         Args:
@@ -927,7 +929,7 @@ class BaseResource(
 
     @staticmethod
     def _parse_mixed_task_project_response(
-        data: list[dict[str, Any]],
+        data: list[Any],
     ) -> list[Any]:
         """Parse response containing mixed Task/Project entities.
 

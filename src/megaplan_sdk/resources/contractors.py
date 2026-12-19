@@ -160,8 +160,6 @@ class ContractorsResource(BaseResource):
 
         # Prepare contractor-specific parameters
         extra_params: dict[str, Any] = {}
-        if q:
-            extra_params["q"] = q
         if category_id:
             extra_params["category"] = {
                 "id": category_id,
@@ -203,11 +201,11 @@ class ContractorsResource(BaseResource):
         page_with: dict[str, Any] | None = None,
         page: Page | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
         *,
         fields_strict: bool = False,
-    ) -> list[Contractor]:
+    ) -> builtins.list[Contractor]:
         """Search reduced company and human profiles by name or contacts.
 
         Both concrete search routes return both subtypes. This method uses
@@ -306,7 +304,7 @@ class ContractorsResource(BaseResource):
             raise ValueError("INN must contain 10 or 12 ASCII digits")
         inn = inn.replace(" ", "")
         cache = self._cache
-        index: dict[str, list[tuple[str | None, str, int]]] | None = (
+        index: dict[str, builtins.list[tuple[str | None, str, int]]] | None = (
             cache.get("Payer", None) if cache is not None else None
         )
         if index is None:
@@ -345,7 +343,7 @@ class ContractorsResource(BaseResource):
         content_type: str | None = None,
         limit: int | None = None,
         page_after: dict[str, Any] | None = None,
-    ) -> list[Contractor]:
+    ) -> builtins.list[Contractor]:
         """Read possible duplicate candidates for an existing contractor.
 
         Args:
@@ -369,11 +367,11 @@ class ContractorsResource(BaseResource):
         self,
         *,
         name: str | None = None,
-        contact_info: list[dict[str, Any]] | None = None,
+        contact_info: builtins.list[dict[str, Any]] | None = None,
         content_type: str = "ContractorCompany",
         limit: int | None = None,
         page_after: dict[str, Any] | None = None,
-    ) -> list[Contractor]:
+    ) -> builtins.list[Contractor]:
         """Find duplicate candidates by name or contacts without writing.
 
         Args:
@@ -412,7 +410,7 @@ class ContractorsResource(BaseResource):
         content_type: str | None = None,
         limit: int | None = None,
         page_after: dict[str, Any] | None = None,
-    ) -> list[Contractor]:
+    ) -> builtins.list[Contractor]:
         """Read contractors already marked similar; this method does not mark them.
 
         Args:
@@ -546,7 +544,7 @@ class ContractorsResource(BaseResource):
             ...     print(contractor.name)
         """
         contractor: Contractor
-        async for contractor in self._iterate_generic(  # type: ignore[valid-type]
+        async for contractor in self._iterate_generic(
             ContentType.CONTRACTOR,
             self.list,
             limit,
@@ -562,9 +560,9 @@ class ContractorsResource(BaseResource):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Deal]:
+    ) -> builtins.list[Deal]:
         """Get deals associated with contractor.
 
         Args:
@@ -607,9 +605,9 @@ class ContractorsResource(BaseResource):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Payer]:
+    ) -> builtins.list[Payer]:
         """Read this contractor's payers without choosing a primary one.
 
         Args:
@@ -668,7 +666,7 @@ class ContractorsResource(BaseResource):
         limit: int | None = None,
         content_type: str | None = None,
         page_after: dict[str, Any] | None = None,
-    ) -> list[Todo]:
+    ) -> builtins.list[Todo]:
         """Get todos attached to this contractor.
 
         Unlike `deals`/`tasks`/`projects`/`employees`, this goes through the
@@ -699,7 +697,7 @@ class ContractorsResource(BaseResource):
         page_with: dict[str, Any] | None = None,
         raw: bool = False,
         content_type: str | None = None,
-    ) -> list[Any]:
+    ) -> builtins.list[Any]:
         """Get the journal of a contractor.
 
         The stream is mixed: ``Changeset`` (field changes), ``BasedOnHistory``
@@ -741,7 +739,7 @@ class ContractorsResource(BaseResource):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         content_type: str | None = None,
-    ) -> list[dict[str, Any]]:
+    ) -> builtins.list[dict[str, Any]]:
         """Search in contractor history log.
 
         Routed through the concrete subtype: the abstract ``/contractor/{id}``
@@ -802,7 +800,7 @@ class ContractorsResource(BaseResource):
         since_time: str | None = None,
         limit: int = 100,
         content_type: str | None = None,
-    ) -> list[LinkEvent]:
+    ) -> builtins.list[LinkEvent]:
         """Get link/unlink events for a contractor.
 
         Megaplan has no webhook for linking (the app event streams only carry

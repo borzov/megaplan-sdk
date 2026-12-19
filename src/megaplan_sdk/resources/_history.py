@@ -27,9 +27,9 @@ class _HistoryHost(Protocol):
     """Members `HistoryMixin` requires from the resource it is mixed into."""
 
     _http: HTTPClient
-    _page_content_type: str | None
-    _history_entity_type: str
-    _history_id_param: str
+
+    @property
+    def _page_content_type(self) -> str | None: ...
 
     def _build_path(self, *parts: str) -> str: ...
 
@@ -45,6 +45,8 @@ class _HistoryHost(Protocol):
         only_requested_fields: bool | None = None,
         page_content_type: str | None = None,
         page: Any | None = None,
+        list_route: str | None = None,
+        fields_strict: bool = False,
         **extra_params: Any,
     ) -> dict[str, Any]: ...
 
@@ -78,6 +80,31 @@ class _HistoryHost(Protocol):
         page_with: dict[str, Any] | None = None,
     ) -> list[Comment]: ...
 
+    async def _get_link_events(
+        self,
+        entity_type: str,
+        entity_id: int,
+        since_id: int | None = None,
+        since_time: str | None = None,
+        limit: int = 100,
+        entity_content_type: str | None = None,
+    ) -> list[LinkEvent]: ...
+
+    async def _search_entity_history(
+        self,
+        entity_type: str,
+        entity_id: int,
+        query: str,
+        limit: int | None = None,
+        page_after: dict[str, Any] | None = None,
+        page_before: dict[str, Any] | None = None,
+        page_with: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]: ...
+
+
+class _BoundHistoryHost(_HistoryHost, Protocol):
+    _history_entity_type: str
+
 
 class HistoryMixin(metaclass=IdParamMeta):
     """Journal and comment access for resources whose entity exposes them.
@@ -87,7 +114,7 @@ class HistoryMixin(metaclass=IdParamMeta):
     from it, so a sibling mixin (todos) is not overwritten.
     """
 
-    _own_id_param_methods = (
+    _own_id_param_methods: tuple[str, ...] = (
         "get_history",
         "iterate_history",
         "get_link_events",
@@ -290,7 +317,7 @@ class HistoryMixin(metaclass=IdParamMeta):
         return self._parse_list_response(response)
 
     async def _comments_of_entity(
-        self: _HistoryHost,
+        self: _BoundHistoryHost,
         entity_id: int,
         limit: int | None = None,
         page_after: dict[str, Any] | None = None,
@@ -319,28 +346,30 @@ class HistoryMixin(metaclass=IdParamMeta):
             self._history_entity_type, entity_id, limit, page_after, page_before, page_with
         )
 
-    async def get_comments(
-        self: _HistoryHost,
-        entity_id: int,
-        limit: int | None = None,
-        page_after: dict[str, Any] | None = None,
-        page_before: dict[str, Any] | None = None,
-        page_with: dict[str, Any] | None = None,
-    ) -> list[Comment]:
-        """Get comments for an entity.
+    if not TYPE_CHECKING:
 
-        Only the resources that override this method actually have it. For
-        every other resource the call fails as a missing attribute, because the
-        method is inherited from a mixin shared by all of them.
+        async def get_comments(
+            self: _BoundHistoryHost,
+            entity_id: int,
+            limit: int | None = None,
+            page_after: dict[str, Any] | None = None,
+            page_before: dict[str, Any] | None = None,
+            page_with: dict[str, Any] | None = None,
+        ) -> list[Comment]:
+            """Get comments for an entity.
 
-        Raises:
-            AttributeError: This resource does not expose ``get_comments``.
-        """
-        del entity_id, limit, page_after, page_before, page_with
-        raise AttributeError(f"{type(self).__name__} has no attribute 'get_comments'")
+            Only the resources that override this method actually have it. For
+            every other resource the call fails as a missing attribute, because the
+            method is inherited from a mixin shared by all of them.
+
+            Raises:
+                AttributeError: This resource does not expose ``get_comments``.
+            """
+            del entity_id, limit, page_after, page_before, page_with
+            raise AttributeError(f"{type(self).__name__} has no attribute 'get_comments'")
 
     async def get_history(
-        self: _HistoryHost,
+        self: _BoundHistoryHost,
         entity_id: int,
         limit: int | None = None,
         page_after: dict[str, Any] | None = None,
@@ -377,7 +406,7 @@ class HistoryMixin(metaclass=IdParamMeta):
         return [parse_history_entry(entry) for entry in entries]
 
     async def iterate_history(
-        self: _HistoryHost,
+        self: _BoundHistoryHost,
         entity_id: int,
         limit: int = 100,
         raw: bool = False,
@@ -398,7 +427,7 @@ class HistoryMixin(metaclass=IdParamMeta):
             yield entry
 
     async def get_link_events(
-        self: _HistoryHost,
+        self: _BoundHistoryHost,
         entity_id: int,
         since_id: int | None = None,
         since_time: str | None = None,
@@ -434,7 +463,7 @@ class HistoryMixin(metaclass=IdParamMeta):
         )
 
     async def search_history(
-        self: _HistoryHost,
+        self: _BoundHistoryHost,
         entity_id: int,
         query: str,
         limit: int | None = None,

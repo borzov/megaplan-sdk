@@ -6,12 +6,14 @@ import builtins
 from collections.abc import AsyncIterator, Iterable
 from typing import TYPE_CHECKING, Any, cast, overload
 
+from megaplan_sdk.cache import EntityCache
 from megaplan_sdk.constants import (
     DEFAULT_SORT_RECENT,
     ContentType,
 )
 from megaplan_sdk.exceptions import MegaplanError, NotFoundError
 from megaplan_sdk.filter_builder import FilterBuilder
+from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.models.base import BaseEntity
 from megaplan_sdk.models.comment import Comment
 from megaplan_sdk.models.employee import Employee
@@ -36,6 +38,7 @@ from megaplan_sdk.types import FilterType
 if TYPE_CHECKING:
     from pydantic import BaseModel
 
+    from megaplan_sdk.models.history import LinkEvent
     from megaplan_sdk.models.milestone import Milestone
     from megaplan_sdk.models.participant import Participant
 
@@ -48,6 +51,41 @@ class TasksResource(BaseResource, FullDetailsMixin):
     _page_content_type = ContentType.TASK
     _history_entity_type = "task"
     _history_id_param = "task_id"
+
+    if TYPE_CHECKING:
+        # IdParamMeta binds these keywords at runtime.
+        async def get_history(
+            self,
+            task_id: int,
+            limit: int | None = None,
+            page_after: dict[str, Any] | None = None,
+            page_before: dict[str, Any] | None = None,
+            page_with: dict[str, Any] | None = None,
+            raw: bool = False,
+        ) -> list[Any]: ...
+        def iterate_history(
+            self,
+            task_id: int,
+            limit: int = 100,
+            raw: bool = False,
+        ) -> AsyncIterator[Any]: ...
+        async def get_link_events(
+            self,
+            task_id: int,
+            since_id: int | None = None,
+            since_time: str | None = None,
+            limit: int = 100,
+        ) -> list[LinkEvent]: ...
+        async def search_history(
+            self,
+            task_id: int,
+            query: str,
+            limit: int | None = None,
+            page_after: dict[str, Any] | None = None,
+            page_before: dict[str, Any] | None = None,
+            page_with: dict[str, Any] | None = None,
+        ) -> list[dict[str, Any]]: ...
+
     _filter_content_type = filter_content_type_for("task")
     _default_sort = list(DEFAULT_SORT_RECENT)
 
@@ -84,8 +122,8 @@ class TasksResource(BaseResource, FullDetailsMixin):
 
     def __init__(
         self,
-        http_client,
-        cache=None,
+        http_client: HTTPClient,
+        cache: EntityCache | None = None,
         default_comments_limit: int | None = None,
         default_history_limit: int | None = None,
     ) -> None:
@@ -136,7 +174,10 @@ class TasksResource(BaseResource, FullDetailsMixin):
         return await self._create_entity("task", task_data, Task)
 
     def _archive_filter(
-        self, explicit_filter: FilterType | None, q: str | None, q_in: list[str] | None
+        self,
+        explicit_filter: FilterType | dict[str, Any] | None,
+        q: str | None,
+        q_in: list[str] | None,
     ) -> dict[str, Any]:
         if explicit_filter is not None:
             raise ValueError("include_archive cannot be combined with an explicit filter")
@@ -154,7 +195,7 @@ class TasksResource(BaseResource, FullDetailsMixin):
 
     async def list(
         self,
-        filter: FilterType | None = None,
+        filter: FilterType | dict[str, Any] | None = None,
         statuses: list[str] | None = None,
         q: str | None = None,
         q_in: list[str] | None = None,
@@ -264,7 +305,7 @@ class TasksResource(BaseResource, FullDetailsMixin):
 
         # Convert filter ID to object format if needed
         processed_filter = filter
-        if filter is not None and isinstance(filter, int | str) and not isinstance(filter, dict):
+        if isinstance(filter, int | str):
             # Convert ID to filter object format
             processed_filter = {"contentType": self._filter_content_type, "id": str(filter)}
 
@@ -288,7 +329,7 @@ class TasksResource(BaseResource, FullDetailsMixin):
         if include_archive:
             # Keep the last occurrence at its true position so page[-1] remains
             # the server cursor even when the boundary row occurs twice.
-            unique = {}
+            unique: dict[tuple[str, int], Task] = {}
             for task in reversed(tasks):
                 unique.setdefault((task.content_type, task.id), task)
             tasks = list(reversed(unique.values()))
@@ -316,9 +357,9 @@ class TasksResource(BaseResource, FullDetailsMixin):
             ... )
             >>> tasks = await client.tasks.list_by(query)
         """
-        return cast("list[Task]", await self.list(**query.as_list_kwargs()))
+        return await self.list(**query.as_list_kwargs())
 
-    async def get(self, task_id: int, fields: list[str] | None = None) -> Task:
+    async def get(self, task_id: int, fields: builtins.list[str] | None = None) -> Task:
         """Get task by ID.
 
         Args:
@@ -330,7 +371,7 @@ class TasksResource(BaseResource, FullDetailsMixin):
         """
         return await self._get_entity("task", task_id, Task, fields=fields)
 
-    async def get_many(self, ids: list[int], use_cache: bool = True) -> dict[int, Task]:
+    async def get_many(self, ids: builtins.list[int], use_cache: bool = True) -> dict[int, Task]:
         """Batch-fetch tasks by id via the bulk endpoint (#FR-1).
 
         Args:
@@ -369,15 +410,15 @@ class TasksResource(BaseResource, FullDetailsMixin):
     async def get_sub_tasks(
         self,
         task_id: int,
-        filters: list[dict[str, Any]] | None = None,
+        filters: builtins.list[dict[str, Any]] | None = None,
         limit: int | None = None,
         page_after: dict[str, Any] | None = None,
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Task]:
+    ) -> builtins.list[Task]:
         """Get subtasks of a task.
 
         Args:
@@ -412,15 +453,15 @@ class TasksResource(BaseResource, FullDetailsMixin):
     async def get_actual_sub_tasks(
         self,
         task_id: int,
-        filters: list[dict[str, Any]] | None = None,
+        filters: builtins.list[dict[str, Any]] | None = None,
         limit: int | None = None,
         page_after: dict[str, Any] | None = None,
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Task]:
+    ) -> builtins.list[Task]:
         """Get actual subtasks of a task.
 
         Args:
@@ -452,7 +493,7 @@ class TasksResource(BaseResource, FullDetailsMixin):
 
         return await self._get_list(path, Task, params)
 
-    def _parse_tree_node_id(self, node_id: str | int) -> int | None:
+    def _parse_tree_node_id(self, node_id: object) -> int | None:
         """Parse numeric ID from tree node ID string.
 
         API returns tree nodes with string IDs in format "Task:ID:hash" or "Project:ID:hash".
@@ -497,15 +538,15 @@ class TasksResource(BaseResource, FullDetailsMixin):
 
     async def tree_level(
         self,
-        filter: FilterType | None = None,
+        filter: FilterType | dict[str, Any] | None = None,
         limit: int | None = None,
         page_after: dict[str, Any] | None = None,
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Task]:
+    ) -> builtins.list[Task]:
         """Get filtered list of projects or tasks at current tree level.
 
         Note: API returns tasks with string IDs in format "Task:ID:hash" or "Project:ID:hash".
@@ -543,10 +584,10 @@ class TasksResource(BaseResource, FullDetailsMixin):
 
         # Get raw response to process string IDs
         response = await self._http.get(path, params=params if params else None)
-        data: list[dict[str, Any]] = response.get("data", [])
+        data: builtins.list[dict[str, Any]] = response.get("data", [])
 
         # Process items: extract numeric ID from string format "Task:ID:hash" or "Project:ID:hash"
-        processed_items: list[dict[str, Any]] = []
+        processed_items: builtins.list[dict[str, Any]] = []
         for item in data:
             processed_item = item.copy()
             # If id is a string in format "Type:ID:hash", extract the numeric ID
@@ -563,8 +604,8 @@ class TasksResource(BaseResource, FullDetailsMixin):
 
     async def iterate(
         self,
-        filter: FilterType | None = None,
-        statuses: list[str] | None = None,
+        filter: FilterType | dict[str, Any] | None = None,
+        statuses: builtins.list[str] | None = None,
         limit: int = 100,
         *,
         include_archive: bool = False,
@@ -599,7 +640,7 @@ class TasksResource(BaseResource, FullDetailsMixin):
             filter = self._archive_filter(filter, kwargs.pop("q", None), kwargs.pop("q_in", None))
         seen: set[tuple[str, int]] = set()
         task: Task
-        async for task in self._iterate_generic(  # type: ignore[valid-type]
+        async for task in self._iterate_generic(
             ContentType.TASK,
             self.list,
             limit,
@@ -677,7 +718,7 @@ class TasksResource(BaseResource, FullDetailsMixin):
         page_after: dict[str, Any] | None = None,
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
-    ) -> list[Comment]:
+    ) -> builtins.list[Comment]:
         """Get comments for a task. See ``HistoryMixin._comments_of_entity``."""
         return await self._comments_of_entity(task_id, limit, page_after, page_before, page_with)
 
@@ -686,7 +727,7 @@ class TasksResource(BaseResource, FullDetailsMixin):
         task_id: int,
         limit: int | None = None,
         page_after: dict[str, Any] | None = None,
-    ) -> list[Todo]:
+    ) -> builtins.list[Todo]:
         """Get todos attached to this task. See ``EntityTodosMixin._todos_of_entity``."""
         return await self._todos_of_entity(task_id, limit, page_after)
 
@@ -814,7 +855,7 @@ class TasksResource(BaseResource, FullDetailsMixin):
         page_after: dict[str, Any] | None = None,
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
-    ) -> list[Any]:
+    ) -> builtins.list[Any]:
         """Get auditors for a task.
 
         Args:
@@ -887,7 +928,7 @@ class TasksResource(BaseResource, FullDetailsMixin):
         page_after: dict[str, Any] | None = None,
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
-    ) -> list[Any]:
+    ) -> builtins.list[Any]:
         """Get executors (co-performers) for a task.
 
         Args:
@@ -956,7 +997,7 @@ class TasksResource(BaseResource, FullDetailsMixin):
     async def get_milestones(
         self,
         task_id: int,
-    ) -> list[Milestone]:
+    ) -> builtins.list[Milestone]:
         """Get milestones for a task.
 
         Note: Direct endpoint /task/{id}/milestones returns 500 error.
@@ -1149,9 +1190,9 @@ class TasksResource(BaseResource, FullDetailsMixin):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Task | Any]:
+    ) -> builtins.list[Task | Any]:
         """Get available parent tasks/projects for a new task.
 
         Returns list of tasks and projects that can be set as parent
@@ -1206,9 +1247,9 @@ class TasksResource(BaseResource, FullDetailsMixin):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Task | Any]:
+    ) -> builtins.list[Task | Any]:
         """Get available parent tasks/projects for an existing task.
 
         Returns list of tasks and projects that can be set as parent
@@ -1260,9 +1301,9 @@ class TasksResource(BaseResource, FullDetailsMixin):
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
         fields: Any | None = None,
-        sort_by: list[dict[str, str]] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
         only_requested_fields: bool | None = None,
-    ) -> list[Participant]:
+    ) -> builtins.list[Participant]:
         """Get all participants of a task.
 
         Returns complete list of participants including responsible, executors,
