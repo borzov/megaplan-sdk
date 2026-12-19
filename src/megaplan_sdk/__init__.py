@@ -187,4 +187,4 @@ __all__ = [
     "DEFAULT_TASK_LIST_FIELDS",
 ]
 
-__version__ = "0.8.0"
+__version__ = "8.1.0"
