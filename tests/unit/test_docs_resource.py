@@ -172,3 +172,35 @@ def test_binary_transport_checks_origin_for_file_objects(client):
     """File-shaped content and raw strings use the same origin check."""
     with pytest.raises(ValueError, match="origin"):
         client._http._binary_url("https://example.megaplan.ru:9443/file/document")
+
+
+async def test_revision_reads(client, megaplan_api):
+    version = dict(VERSION, revision=3)
+    megaplan_api.get("doc/1/versions", data=[version])
+    megaplan_api.get("doc/1/actualVersion", data=version)
+    megaplan_api.get("doc/1/versionByRevision/3", data=version)
+    megaplan_api.get(megaplan_api.base_url + CONTENT["path"]).mock(
+        return_value=httpx.Response(200, content=b"v3")
+    )
+    assert (await client.docs.get_versions(1))[0].revision == 3
+    assert (await client.docs.get_version(1, revision="3")).id == 5
+    assert await client.docs.download_version(1, revision=3) == b"v3"
+    assert await client.docs.download_version(1) == b"v3"
+    with pytest.raises(ValueError):
+        await client.docs.get_version(1, "../actualVersion")
+    megaplan_api.get("doc/1/versionByRevision/2", data={"id": 2})
+    with pytest.raises(ValueError, match="content"):
+        await client.docs.download_version(1, 2)
+
+
+async def test_revision_writes(client, megaplan_api):
+    new = megaplan_api.post("doc/1/newVersion", data=DOC)
+    select = megaplan_api.post("doc/1/setActualVersion", data=DOC)
+    assert (await client.docs.new_version(1, CONTENT)).id == 1
+    assert (await client.docs.set_actual_version(1, 5)).actual_version.id == 5
+    assert json.loads(new.calls[0].request.content) == {"contentType": "File", "id": 9}
+    assert json.loads(select.calls[0].request.content) == {"contentType": "DocVersion", "id": 5}
+    with pytest.raises(ValueError):
+        await client.docs.set_actual_version(1, 0)
+    with pytest.raises(ValueError):
+        await client.docs.new_version(1, VERSION)

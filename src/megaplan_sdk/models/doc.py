@@ -16,6 +16,7 @@ class DocVersion(BaseEntity):
     """One revision of a document and its downloadable content."""
 
     content_type: str = Field(alias="contentType", default="DocVersion")
+    revision: int | None = None
     content: DocContent | str | None = None
     time_created: DateTime | None = Field(alias="timeCreated", default=None)
 

@@ -7,7 +7,7 @@ from typing import Any
 from megaplan_sdk.exceptions import MegaplanError
 from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.models.common import File
-from megaplan_sdk.models.doc import Doc, DocFolder
+from megaplan_sdk.models.doc import Doc, DocFolder, DocVersion
 from megaplan_sdk.resources.attachments import AttachmentsResource
 from megaplan_sdk.resources.base import BaseResource
 
@@ -24,7 +24,7 @@ def compact_employee_refs(data: Any, *, nested: bool = False) -> Any:
 
 
 class DocsResource(BaseResource):
-    """Read documents and download their current content."""
+    """Read documents and manage document versions."""
 
     def __init__(self, http_client: HTTPClient, attachments: AttachmentsResource) -> None:
         """Use the client's authorized JSON and binary transports."""
@@ -36,6 +36,63 @@ class DocsResource(BaseResource):
         path = self._build_path("api", "v3", "doc", str(doc_id))
         data = self._parse_single_response(await self._http.get(path))
         return Doc.model_validate(compact_employee_refs(data) if compact else data)
+
+    @staticmethod
+    def _version_path(doc_id: int, endpoint: str) -> str:
+        if type(doc_id) is not int or doc_id <= 0:
+            raise ValueError("Expected a positive document ID")
+        return f"/api/v3/doc/{doc_id}/{endpoint}"
+
+    async def get_versions(self, doc_id: int) -> list[DocVersion]:
+        """List all versions of a document."""
+        return await self._collection(self._version_path(doc_id, "versions"), DocVersion)
+
+    async def get_actual_version(self, doc_id: int) -> DocVersion:
+        """Get the current version of a document."""
+        path = self._version_path(doc_id, "actualVersion")
+        return DocVersion.model_validate(self._parse_single_response(await self._http.get(path)))
+
+    async def get_version(self, doc_id: int, revision: int | str) -> DocVersion:
+        """Get a document version by revision number, distinct from its ID."""
+        number = str(revision)
+        if not number.isascii() or not number.isdecimal():
+            raise ValueError("Expected a numeric revision")
+        path = self._version_path(doc_id, f"versionByRevision/{number}")
+        return DocVersion.model_validate(self._parse_single_response(await self._http.get(path)))
+
+    async def download_version(self, doc_id: int, revision: int | str | None = None) -> bytes:
+        """Download a revision, defaulting to the current version."""
+        version = (
+            await self.get_actual_version(doc_id)
+            if revision is None
+            else await self.get_version(doc_id, revision)
+        )
+        if version.content is None:
+            raise ValueError("Document version has no content")
+        return await self.download(version.content)
+
+    async def new_version(self, doc_id: int, file: File | dict[str, Any]) -> Doc:
+        """Create a version from a previously uploaded file and return the updated card."""
+        uploaded = File.model_validate(file)
+        if uploaded.content_type != "File" or uploaded.id <= 0:
+            raise ValueError("Expected an uploaded File with a positive ID")
+        response = await self._http.post(
+            self._version_path(doc_id, "newVersion"),
+            json_data={"contentType": "File", "id": uploaded.id},
+            retry_on_error=False,
+        )
+        return Doc.model_validate(self._parse_single_response(response))
+
+    async def set_actual_version(self, doc_id: int, version_id: int) -> Doc:
+        """Select an existing DocVersion by ID, not by revision number."""
+        if type(version_id) is not int or version_id <= 0:
+            raise ValueError("Expected a positive version ID")
+        response = await self._http.post(
+            self._version_path(doc_id, "setActualVersion"),
+            json_data={"contentType": "DocVersion", "id": version_id},
+            retry_on_error=False,
+        )
+        return Doc.model_validate(self._parse_single_response(response))
 
     async def get_folder(self, folder_id: int, *, compact: bool = False) -> DocFolder:
         """Get a folder, including the documents embedded in its card."""
