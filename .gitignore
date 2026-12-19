@@ -74,9 +74,11 @@ megaplan-sdk-issues.md
 examples/real_tests/collect_api_responses.py
 examples/real_tests/temp_api_responses/
 
-# Local documentation, except the public API limitations reference
+# Local documentation, except public API references
 docs/*
 !docs/server-limitations.md
+!docs/api-v3-8.2.md
+!docs/api-v3-8.2.csv
 
 # Local worktrees
 .worktrees/
