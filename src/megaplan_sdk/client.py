@@ -189,9 +189,13 @@ class MegaplanClient:
 
         # Perform initial authentication if credentials provided
         if self._initial_password and self.username:
-            await self._auth_manager.authenticate(self.username, self._initial_password)
-            # Clear password from memory after first use
-            self._initial_password = None
+            try:
+                await self._auth_manager.authenticate(self.username, self._initial_password)
+            except BaseException:
+                await self.close()
+                raise
+            finally:
+                self._initial_password = None
 
         logger.debug("MegaplanClient context ready")
         return self
@@ -255,7 +259,13 @@ class MegaplanClient:
         """
         cache = self._cache if _changes_payers(method, path) else None
         with invalidate_payer_cache(cache):
-            response = await self._http._request(method.upper(), path, params=query, json_data=json)
+            response = await self._http._request(
+                method.upper(),
+                path,
+                params=query,
+                json_data=json,
+                retry_on_error=method.upper() in {"GET", "HEAD", "OPTIONS", "PUT", "DELETE"},
+            )
         if compact and "data" in response:
             return {**response, "data": compact_employee_refs(response["data"])}
         return response

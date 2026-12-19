@@ -197,7 +197,7 @@ class HTTPClient:
         json_data: dict[str, Any] | list[Any] | None = None,
         files: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
-        retry_on_error: bool = True,
+        retry_on_error: bool = False,
     ) -> dict[str, Any]:
         """Make HTTP request with retry logic.
 
@@ -387,7 +387,7 @@ class HTTPClient:
         Returns:
             Response JSON as dictionary.
         """
-        return await self._request("GET", path, params=params, headers=headers)
+        return await self._request("GET", path, params=params, headers=headers, retry_on_error=True)
 
     async def post(
         self,
@@ -397,7 +397,7 @@ class HTTPClient:
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
         *,
-        retry_on_error: bool = True,
+        retry_on_error: bool = False,
     ) -> dict[str, Any]:
         """Make POST request.
 
@@ -440,7 +440,9 @@ class HTTPClient:
         Returns:
             Response JSON as dictionary.
         """
-        return await self._request("PUT", path, json_data=json_data, params=params, headers=headers)
+        return await self._request(
+            "PUT", path, json_data=json_data, params=params, headers=headers, retry_on_error=True
+        )
 
     async def delete(
         self,
@@ -458,7 +460,9 @@ class HTTPClient:
         Returns:
             Response JSON as dictionary.
         """
-        return await self._request("DELETE", path, params=params, headers=headers)
+        return await self._request(
+            "DELETE", path, params=params, headers=headers, retry_on_error=True
+        )
 
     async def open(self) -> None:
         """Open the underlying HTTP connection pool.

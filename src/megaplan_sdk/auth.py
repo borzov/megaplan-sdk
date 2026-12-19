@@ -114,9 +114,8 @@ class AuthManager:
             )
             token_data = cast(AuthTokenPayload, response)
             token_response = self._apply_token_response(token_data)
-        except (KeyError, PydanticValidationError) as e:
-            logger.error(f"Authentication response parsing error for {username}: {str(e)}")
-            raise AuthenticationError(f"Invalid authentication response: {str(e)}") from e
+        except (KeyError, PydanticValidationError):
+            raise AuthenticationError("Invalid authentication response") from None
 
         await self._emit_token_refresh(token_response)
         logger.info("Authentication successful")
@@ -152,9 +151,8 @@ class AuthManager:
             )
             token_data = cast(AuthTokenPayload, response)
             token_response = self._apply_token_response(token_data)
-        except (KeyError, PydanticValidationError) as e:
-            logger.error(f"Token refresh response parsing error: {str(e)}")
-            raise AuthenticationError(f"Invalid token refresh response: {str(e)}") from e
+        except (KeyError, PydanticValidationError):
+            raise AuthenticationError("Invalid token refresh response") from None
 
         await self._emit_token_refresh(token_response)
         logger.info("Token refresh successful")

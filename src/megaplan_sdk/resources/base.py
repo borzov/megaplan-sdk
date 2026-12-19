@@ -214,23 +214,24 @@ class BaseResource(
             if not items:
                 break
 
+            last_item = items[-1]
+            item_id = getattr(last_item, "id", None)
+            if len(items) >= limit and item_id is not None:
+                item_type = getattr(last_item, "content_type", None) or content_type
+                key = (item_type, item_id)
+                if key in cursors:
+                    raise MegaplanError(f"Repeated pagination cursor for {content_type}")
+                cursors.add(key)
+                page_after = {"contentType": item_type, "id": item_id}
+
             for item in items:
                 yield item
 
             if len(items) < limit:
                 break
-
-            last_item = items[-1]
-            item_id = getattr(last_item, "id", None)
             if item_id is None:
                 logger.warning(f"Entity without id during pagination: {type(last_item).__name__}")
                 break
-            item_type = getattr(last_item, "content_type", None) or content_type
-            key = (item_type, item_id)
-            if key in cursors:
-                raise MegaplanError(f"Repeated pagination cursor for {content_type}")
-            cursors.add(key)
-            page_after = {"contentType": item_type, "id": item_id}
 
     async def _get_entity_comments(
         self,
@@ -503,7 +504,7 @@ class BaseResource(
         preserve order. Do NOT use for Employee — the server 500s (#FR-1).
         """
         path = self._build_path("api", "v3", "bulk", "getEntitiesByLinks")
-        response = await self._http.post(path, json_data=links)
+        response = await self._http.post(path, json_data=links, retry_on_error=True)
         data: list[dict[str, Any]] = response.get("data", [])
         return data
 
@@ -622,14 +623,20 @@ class BaseResource(
         Returns:
             One result per call, in the same order.
         """
-        payload = {
+        payload: dict[str, Any] = {
             "contentType": "BulkApiCall",
             "calls": [
                 (call if isinstance(call, ApiCall) else ApiCall(**call)).to_payload()
                 for call in calls
             ],
         }
-        response = await self._http.post(self._build_path("api", "v3", "bulk"), json_data=payload)
+        response = await self._http.post(
+            self._build_path("api", "v3", "bulk"),
+            json_data=payload,
+            retry_on_error=all(
+                call["method"] in {"GET", "HEAD", "OPTIONS"} for call in payload["calls"]
+            ),
+        )
         return [BulkCallResult.from_payload(item) for item in response.get("data") or []]
 
     async def _get_linked_entities(
