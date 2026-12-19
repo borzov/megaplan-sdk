@@ -21,7 +21,11 @@ on:
       - "v*"
 
 jobs:
+  checks:
+    uses: ./.github/workflows/tests.yml
+
   build:
+    needs: checks
     name: Build distributions
     runs-on: ubuntu-latest
     steps:
@@ -34,6 +38,10 @@ jobs:
           python -m pip install --upgrade build twine
           python -m build
           python -m twine check dist/*
+      - name: Check public types in the installed wheel
+        run: |
+          python -m pip install mypy dist/*.whl
+          mypy --strict tests/typing/public_api.py
       - uses: actions/upload-artifact@v4
         with:
           name: dist
