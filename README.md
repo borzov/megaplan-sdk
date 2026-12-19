@@ -8,6 +8,31 @@
 
 Профессиональная Python-библиотека для работы с API Мегаплана версии 3.
 
+### Возможности 8.2.0
+
+В 8.2.0 появились действия задач и проектов, схемы сделок, дополнительные связи и версии документов. [Аудит покрытия API v3](docs/api-v3-8.2.md) · [Особенности сервера](docs/server-limitations.md).
+
+Пример чтения с уже открытым клиентом и известными идентификаторами.
+
+```python
+programs = await client.programs.list(with_possible_actions=["can_create"])
+if programs:
+    fields = await client.programs.get_fields(programs[0].id)
+    states = await client.programs.get_states(programs[0].id)
+
+details = await client.deals.get_full_details(
+    deal_id, include_contacts=True, include_payers=True, include_possible_triggers=True
+)
+versions = await client.docs.get_versions(doc_id)
+content = await client.docs.download_version(doc_id, revision="3")
+```
+
+- Методы `tasks.accept()`, `tasks.finish()`, `projects.pause()` и `do_action()` меняют состояние объекта. Например, `await client.tasks.finish(task_id, text="Готово")` завершает работу над задачей.
+- `extra_fields()` возвращает описания полей задач, проектов, сделок и сотрудников. Для контрагента передайте тип, например `await client.contractors.extra_fields("ContractorHuman")`.
+- `deals.prepare()` получает черновик без сохранения. Для поиска дублей и тегов используйте `find_duplicates(name)` и `get_available_tags()`. Доступные триггеры конкретной сделки возвращает `get_possible_triggers(deal_id)`.
+- Новые связи в `get_full_details()` загружаются только по запросу. Для позиций добавьте `include_offer_rows=True`. При недоступности связи поле остаётся `None`. Прямой вызов `deals.get_offer_rows(deal_id)` передаёт ошибку доступа вызывающему коду.
+- `docs.new_version(doc_id, file)` создаёт версию из загруженного файла. Для `docs.set_actual_version(doc_id, version_id)` нужен ID версии. Для чтения через `get_version()` и `download_version()` используется номер ревизии.
+
 В версии 8.1.0 изменились повторы запросов, обработка ошибок и работа кэша. [Изменения для пользователей 0.8.0](#переход-с-080-на-810) · [Примечания к релизу](https://github.com/borzov/megaplan-sdk/releases/tag/v8.1.0).
 
 ### Переход с 0.8.0 на 8.1.0
