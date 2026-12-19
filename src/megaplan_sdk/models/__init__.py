@@ -14,6 +14,7 @@ from megaplan_sdk.models.knowledge import (
 )
 from megaplan_sdk.models.participant import Participant, parse_participant, parse_participants
 from megaplan_sdk.models.payer import Country, Payer, PayerCreate, PayerPatch
+from megaplan_sdk.models.program import ExtraField, Program, ProgramTrigger
 from megaplan_sdk.models.project import Project, ProjectFilter
 from megaplan_sdk.models.task import Task, TaskFilter
 from megaplan_sdk.models.todo import Todo, TodoCategory, TodoStatus, TodoWhen
@@ -22,6 +23,9 @@ from megaplan_sdk.models.update import ContractorPatch, UpdateFieldChange, Updat
 __all__ = [
     "BaseEntity",
     "Country",
+    "Program",
+    "ProgramTrigger",
+    "ExtraField",
     "Payer",
     "PayerCreate",
     "PayerPatch",

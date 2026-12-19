@@ -14,6 +14,7 @@ from megaplan_sdk.models.contractor import Contractor
 from megaplan_sdk.models.deal import Deal
 from megaplan_sdk.models.history import LinkEvent, parse_history_entry
 from megaplan_sdk.models.payer import Payer
+from megaplan_sdk.models.program import ExtraField
 from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.models.update import ContractorPatch, UpdatePreview
 from megaplan_sdk.pagination import Page
@@ -838,4 +839,15 @@ class ContractorsResource(BaseResource):
             since_time,
             limit,
             entity_content_type=resolved_content_type,
+        )
+
+    async def extra_fields(
+        self, content_type: Literal["ContractorCompany", "ContractorHuman"]
+    ) -> builtins.list[ExtraField]:
+        """Read contractor field definitions without interpreting IDs as write keys."""
+        if content_type not in _SUBTYPE_SEGMENTS:
+            raise ValueError("Expected ContractorCompany or ContractorHuman")
+        segment = _SUBTYPE_SEGMENTS[content_type]
+        return await self._collection(
+            self._build_path("api", "v3", segment, "extraFields"), ExtraField
         )

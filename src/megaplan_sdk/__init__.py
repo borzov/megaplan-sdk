@@ -36,7 +36,7 @@ from megaplan_sdk.models.comment import Comment
 from megaplan_sdk.models.common import DateInterval, DateOnly, DateTime, Money
 from megaplan_sdk.models.contact import Address, ContactInfo
 from megaplan_sdk.models.contractor import Contractor, ContractorCompany, ContractorHuman
-from megaplan_sdk.models.deal import Deal, DealFullDetails
+from megaplan_sdk.models.deal import Deal, DealFullDetails, ProgramState
 from megaplan_sdk.models.department import Department
 from megaplan_sdk.models.doc import Doc, DocContent, DocFolder, DocVersion
 from megaplan_sdk.models.employee import Employee
@@ -69,6 +69,7 @@ from megaplan_sdk.models.notification import (
 )
 from megaplan_sdk.models.participant import Participant, parse_participant, parse_participants
 from megaplan_sdk.models.payer import Country, Payer, PayerCreate, PayerPatch
+from megaplan_sdk.models.program import ExtraField, Program, ProgramTrigger
 from megaplan_sdk.models.project import Project, ProjectFullDetails
 from megaplan_sdk.models.task import Task, TaskFullDetails
 from megaplan_sdk.models.todo import Todo, TodoCategory, TodoStatus, TodoWhen
@@ -77,6 +78,7 @@ from megaplan_sdk.pagination import Page
 from megaplan_sdk.resources.docs import DocsResource
 from megaplan_sdk.resources.filters import FiltersResource
 from megaplan_sdk.resources.payers import PayersResource
+from megaplan_sdk.resources.programs import ProgramsResource
 from megaplan_sdk.resources.todos import TodosResource
 from megaplan_sdk.sync.todos import TodoChanges, TodoSync, TodoSyncState
 from megaplan_sdk.task_query import TaskQuery
@@ -100,6 +102,7 @@ __all__ = [
     "TaskFullDetails",
     "Project",
     "ProjectFullDetails",
+    "ProgramState",
     "Deal",
     "DealFullDetails",
     "Comment",
@@ -108,9 +111,13 @@ __all__ = [
     "ContractorCompany",
     "ContractorHuman",
     "Country",
+    "Program",
+    "ProgramTrigger",
+    "ExtraField",
     "Payer",
     "PayerCreate",
     "PayerPatch",
+    "ProgramsResource",
     "PayersResource",
     "ContactInfo",
     "Address",

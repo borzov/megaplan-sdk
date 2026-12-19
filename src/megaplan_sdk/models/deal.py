@@ -36,6 +36,7 @@ class ProgramState(BaseModel):
     content_type: str = Field(alias="contentType", default="ProgramState")
     name: str | None = None
     program: BaseEntity | None = None
+    is_entry: bool | None = Field(None, alias="isEntry")
 
     model_config = ConfigDict(populate_by_name=True, extra="allow")
 

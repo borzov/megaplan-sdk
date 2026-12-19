@@ -1,0 +1,97 @@
+"""Programs and schema metadata on paged and unpaged servers."""
+
+import json
+from urllib.parse import unquote
+
+import httpx
+import pytest
+
+from megaplan_sdk import MegaplanClient, MegaplanError
+
+PROGRAM = {"contentType": "Program", "id": "1", "name": "Sales"}
+STATE = {"contentType": "ProgramState", "id": "7", "name": "Open", "isEntry": True}
+TRIGGER = {"contentType": "ProgramTrigger", "id": "8", "name": "Go"}
+FIELD = {
+    "id": "Custom_A",
+    "name": "customA",
+    "hrName": "Label",
+    "contentType": "EnumField",
+    "enumValues": ["A"],
+    "isRequired": True,
+    "unknown": 42,
+}
+
+
+@pytest.fixture
+async def sdk(megaplan_api):
+    async with MegaplanClient(megaplan_api.base_url) as client:
+        yield client
+
+
+def query(request):
+    return json.loads(unquote(request.url.query.decode()))
+
+
+async def test_program_lists_and_nested_data(sdk, megaplan_api):
+    route = megaplan_api.get(
+        "program",
+        json={"data": [PROGRAM, dict(PROGRAM, id=2)], "meta": {"pagination": {"count": 2}}},
+    )
+    assert [p.id async for p in sdk.programs.iterate(limit=1, with_inactive=True)] == [1, 2]
+    assert route.call_count == 1 and query(route.calls[0].request)["withInactivePrograms"]
+    megaplan_api.get("program/1", data=dict(PROGRAM, states=[STATE], triggers=[TRIGGER]))
+    card = await sdk.programs.get(1)
+    assert card.states[0].is_entry and card.triggers[0].id == 8
+    megaplan_api.get("program/slug/sales", data=PROGRAM)
+    assert (await sdk.programs.get_by_slug("sales")).id == 1
+    with pytest.raises(ValueError):
+        await sdk.programs.get_by_slug("../sales")
+    for path, method in [
+        ("entryPoints", "get_entry_points"),
+        ("states", "get_states"),
+        ("commonPossibleStatusesTo", "get_possible_statuses"),
+    ]:
+        megaplan_api.get("program/1/" + path, data=[STATE])
+        assert (await getattr(sdk.programs, method)(program_id=1))[0].id == 7
+    t = megaplan_api.get("program/1/triggers", data=[TRIGGER])
+    assert (await sdk.programs.get_triggers(1, trigger_type="manual"))[0].id == 8
+    assert query(t.calls[0].request) == {"type": "manual"}
+
+
+async def test_program_pagination_and_cycle(sdk, megaplan_api):
+    def page(request):
+        return httpx.Response(
+            200, json={"data": [PROGRAM], "meta": {"pagination": {"hasMoreNext": True}}}
+        )
+
+    route = megaplan_api.get("program").mock(side_effect=page)
+    rows = sdk.programs.iterate()
+    assert (await anext(rows)).name == "Sales"
+    with pytest.raises(MegaplanError, match="cursor"):
+        await anext(rows)
+    assert query(route.calls[1].request)["pageAfter"] == {"contentType": "Program", "id": "1"}
+
+
+async def test_metadata_preserves_field_identifiers(sdk, megaplan_api):
+    for path, resource in [
+        ("task", sdk.tasks),
+        ("project", sdk.projects),
+        ("deal", sdk.deals),
+        ("employee", sdk.employees),
+        ("contractorCompany", sdk.contractors),
+        ("contractorHuman", sdk.contractors),
+    ]:
+        megaplan_api.get(path + "/extraFields", data=[FIELD])
+        rows = (
+            await resource.extra_fields(path[0].upper() + path[1:])
+            if resource is sdk.contractors
+            else await resource.extra_fields()
+        )
+        assert rows[0].id == "Custom_A" and rows[0].hr_name == "Label"
+        assert rows[0].enum_values == ["A"] and rows[0].is_required
+        assert rows[0].model_extra["unknown"] == 42
+    with pytest.raises(ValueError):
+        await sdk.contractors.extra_fields("Contractor")
+    route = megaplan_api.get("program/1/fields", data=[FIELD])
+    assert (await sdk.programs.get_fields(1, field_names=["customA"]))[0].name == "customA"
+    assert query(route.calls[0].request)["fieldNames"] == ["customA"]

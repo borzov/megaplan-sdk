@@ -263,6 +263,45 @@ class BaseResource(
 
         return [Comment(**item) if isinstance(item, dict) else item for item in data]
 
+    async def _iterate_collection(
+        self, path: str, model: type[T], *, limit: int = 100, **query: Any
+    ) -> AsyncIterator[T]:
+        """Follow pagination metadata even when the server ignores the page size."""
+        if isinstance(limit, bool) or not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+        params = self._build_list_params(limit=limit, **query)
+        seen: set[tuple[str, str]] = set()
+        count = 0
+        while True:
+            response = await self._http.get(path, params=params)
+            rows = response.get("data")
+            if not isinstance(rows, list):
+                raise MegaplanError("Expected collection data")
+            page = (response.get("meta") or {}).get("pagination") or {}
+            if not rows:
+                if page.get("hasMoreNext"):
+                    raise MegaplanError("Empty page with more results")
+                return
+            last = rows[-1]
+            key = (last["contentType"], str(last["id"]))
+            if key in seen:
+                raise MegaplanError("Repeated pagination cursor")
+            seen.add(key)
+            for row in self._backfill_deduplicated_refs(rows):
+                yield model(**row)
+            count += len(rows)
+            more = page.get("hasMoreNext")
+            if more is None:
+                total = page.get("count")
+                more = count < total if isinstance(total, int) else len(rows) == limit
+            if not more:
+                return
+            params["pageAfter"] = {"contentType": key[0], "id": last["id"]}
+
+    async def _collection(self, path: str, model: type[T], **query: Any) -> list[T]:
+        """Collect every page of a related list."""
+        return [item async for item in self._iterate_collection(path, model, **query)]
+
     async def _get_list(
         self,
         path: str,

@@ -17,6 +17,7 @@ from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.models.base import BaseEntity
 from megaplan_sdk.models.comment import Comment
 from megaplan_sdk.models.employee import Employee
+from megaplan_sdk.models.program import ExtraField
 from megaplan_sdk.models.task import Task, TaskFullDetails
 from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.pagination import Page
@@ -1422,3 +1423,9 @@ class TasksResource(BaseResource, FullDetailsMixin):
         data = self._parse_list_response(response)
 
         return parse_participants(data)
+
+    async def extra_fields(self) -> builtins.list[ExtraField]:
+        """Read task field definitions without interpreting IDs as write keys."""
+        return await self._collection(
+            self._build_path("api", "v3", "task", "extraFields"), ExtraField
+        )

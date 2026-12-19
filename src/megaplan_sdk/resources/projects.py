@@ -12,6 +12,7 @@ from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.models.comment import Comment
 from megaplan_sdk.models.deal import Deal
 from megaplan_sdk.models.employee import Employee
+from megaplan_sdk.models.program import ExtraField
 from megaplan_sdk.models.project import Project, ProjectFullDetails
 from megaplan_sdk.models.task import Task
 from megaplan_sdk.models.todo import Todo
@@ -1028,3 +1029,9 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
         data = self._parse_list_response(response)
 
         return parse_participants(data)
+
+    async def extra_fields(self) -> builtins.list[ExtraField]:
+        """Read project field definitions without interpreting IDs as write keys."""
+        return await self._collection(
+            self._build_path("api", "v3", "project", "extraFields"), ExtraField
+        )

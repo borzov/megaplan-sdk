@@ -18,6 +18,7 @@ from megaplan_sdk.models.comment import Comment
 from megaplan_sdk.models.contractor import Contractor
 from megaplan_sdk.models.deal import Deal, DealFullDetails, ProgramState
 from megaplan_sdk.models.employee import Employee
+from megaplan_sdk.models.program import ExtraField
 from megaplan_sdk.models.task import Task
 from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.pagination import Page
@@ -921,3 +922,9 @@ class DealsResource(BaseResource, FullDetailsMixin):
         )
 
         return await self._get_list(path, Employee, params if params else None)
+
+    async def extra_fields(self) -> builtins.list[ExtraField]:
+        """Read deal field definitions without interpreting IDs as write keys."""
+        return await self._collection(
+            self._build_path("api", "v3", "deal", "extraFields"), ExtraField
+        )

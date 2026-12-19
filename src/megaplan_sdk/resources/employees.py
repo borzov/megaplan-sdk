@@ -11,6 +11,7 @@ from megaplan_sdk.exceptions import MegaplanError
 from megaplan_sdk.logging_config import logger
 from megaplan_sdk.models.department import Department
 from megaplan_sdk.models.employee import Employee
+from megaplan_sdk.models.program import ExtraField
 from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.pagination import Page
 from megaplan_sdk.resources._expand import ExpandRule
@@ -390,3 +391,9 @@ class EmployeesResource(BaseResource):
     ) -> builtins.list[Todo]:
         """Get todos attached to this employee. See ``EntityTodosMixin._todos_of_entity``."""
         return await self._todos_of_entity(employee_id, limit, page_after)
+
+    async def extra_fields(self) -> builtins.list[ExtraField]:
+        """Read employee field definitions without interpreting IDs as write keys."""
+        return await self._collection(
+            self._build_path("api", "v3", "employee", "extraFields"), ExtraField
+        )
