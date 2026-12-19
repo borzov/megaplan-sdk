@@ -19,11 +19,12 @@ class ProgramsResource(BaseResource):
         self,
         *,
         with_inactive: bool = False,
+        with_possible_actions: builtins.list[str] | None = None,
         limit: int = 100,
         page_after: int | dict[str, Any] | None = None,
         fields: list[str] | None = None,
     ) -> list[Program]:
-        """Read a program page. Some servers always return the entire catalogue."""
+        """Read programs, optionally requesting can_create or can_export permissions."""
         if isinstance(limit, bool) or not 1 <= limit <= 100:
             raise ValueError("limit must be between 1 and 100")
         params = self._build_list_params(
@@ -32,6 +33,7 @@ class ProgramsResource(BaseResource):
             page_content_type="Program",
             fields=fields,
             withInactivePrograms=with_inactive,
+            withPossibleActions=with_possible_actions,
         )
         return await self._get_list("/api/v3/program", Program, params)
 
@@ -40,6 +42,7 @@ class ProgramsResource(BaseResource):
         limit: int = 100,
         *,
         with_inactive: bool = False,
+        with_possible_actions: builtins.list[str] | None = None,
         fields: builtins.list[str] | None = None,
     ) -> AsyncIterator[Program]:
         """Yield programs, including inactive programs only when requested."""
@@ -48,6 +51,7 @@ class ProgramsResource(BaseResource):
             Program,
             limit=limit,
             withInactivePrograms=with_inactive,
+            withPossibleActions=with_possible_actions,
             fields=fields,
         ):
             yield item

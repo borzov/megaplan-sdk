@@ -39,6 +39,8 @@ async def test_program_lists_and_nested_data(sdk, megaplan_api):
     )
     assert [p.id async for p in sdk.programs.iterate(limit=1, with_inactive=True)] == [1, 2]
     assert route.call_count == 1 and query(route.calls[0].request)["withInactivePrograms"]
+    assert (await sdk.programs.list(with_possible_actions=["can_create"]))[0].id == 1
+    assert query(route.calls[-1].request)["withPossibleActions"] == ["can_create"]
     megaplan_api.get("program/1", data=dict(PROGRAM, states=[STATE], triggers=[TRIGGER]))
     card = await sdk.programs.get(1)
     assert card.states[0].is_entry and card.triggers[0].id == 8
