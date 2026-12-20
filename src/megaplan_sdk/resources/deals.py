@@ -1057,7 +1057,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
     ) -> builtins.list[Deal | OfferRow]:
         """Update a line by its own ID and retain mixed response order."""
         path = f"/api/v3/offerRow/{positive_id(row_id)}"
-        with invalidate_after_write(self._cache, "deal", "offerRow"):
+        with invalidate_after_write(self._cache, "offerRow"):
             response = await self._http.post(path, json_data=row_data)
         items: builtins.list[Deal | OfferRow] = []
         for item in response["data"]:
@@ -1072,7 +1072,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
     async def delete_offer_row(self, row_id: int) -> Deal:
         """Delete one line by its own ID and return the updated deal."""
         path = f"/api/v3/offerRow/{positive_id(row_id)}"
-        with invalidate_after_write(self._cache, "deal", "offerRow"):
+        with invalidate_after_write(self._cache, "offerRow"):
             response = await self._http.delete(path)
         return Deal.model_validate(response["data"])
 

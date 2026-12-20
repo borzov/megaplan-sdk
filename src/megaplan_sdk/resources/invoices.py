@@ -80,20 +80,16 @@ class InvoicesResource(BaseResource):
 
     async def create(self, invoice_data: dict[str, Any]) -> Invoice:
         """Create an invoice from API fields including invoiceDate, recipient, payer and consignee."""
-        with invalidate_after_write(self._cache, "deal"):
+        with invalidate_after_write(self._cache, "invoice"):
             return await self._create_entity("invoice", invoice_data, Invoice)
 
     async def update(self, invoice_id: int, invoice_data: dict[str, Any]) -> Invoice:
         """Submit only the supplied API fields to an existing invoice."""
-        positive_id(invoice_id)
-        with invalidate_after_write(self._cache, "deal"):
-            return await self._update_entity("invoice", invoice_id, invoice_data, Invoice)
+        return await self._update_entity("invoice", positive_id(invoice_id), invoice_data, Invoice)
 
     async def delete(self, invoice_id: int) -> None:
         """Delete the specified invoice."""
-        positive_id(invoice_id)
-        with invalidate_after_write(self._cache, "deal"):
-            await self._delete_entity("invoice", invoice_id)
+        await self._delete_entity("invoice", positive_id(invoice_id))
 
     async def get_rows(self, invoice_id: int) -> builtins.list[InvoiceRow]:
         """Return all invoice lines with the amounts calculated by Megaplan."""

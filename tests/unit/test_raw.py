@@ -94,3 +94,17 @@ async def test_bulk_write_invalidates_payer_index_but_reads_reuse_it(megaplan_ap
     assert cache.get("Payer", None) is not None
     await client.bulk([{"method": "DELETE", "url": "/api/v3/contractorHuman/5"}])
     assert cache.get("Payer", None) is None
+
+
+@pytest.mark.parametrize("route", ["invoice/1", "offerRow/2"])
+async def test_commerce_writes_clear_cached_deals_through_raw_and_bulk(megaplan_api, client, route):
+    lookup = megaplan_api.post("bulk/getEntitiesByLinks", data=[{"contentType": "Deal", "id": 7}])
+    megaplan_api.post(route, data={})
+    megaplan_api.post("bulk", data=[])
+    await client.deals.get_many([7])
+    await client.raw("POST", "/api/v3/" + route, json={"name": "Updated"})
+    await client.deals.get_many([7])
+    assert lookup.call_count == 2
+    await client.bulk([{"method": "DELETE", "url": "/api/v3/" + route}])
+    await client.deals.get_many([7])
+    assert lookup.call_count == 3
