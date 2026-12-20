@@ -119,3 +119,54 @@ async def test_archive_continue_from_public_page(tasks, megaplan_api):
         ref("Task", 2),
         ref("Project", 3),
     ]
+
+
+@pytest.mark.parametrize(
+    "args,kwargs",
+    [
+        ((), {}),
+        (([1],), {"links": []}),
+        (([True],), {}),
+        ((), {"links": [ref("Deal", 5)]}),
+    ],
+)
+async def test_archive_rejects_ambiguous_or_invalid_identity(tasks, args, kwargs):
+    with pytest.raises(ValueError):
+        await tasks.find_missing_in_archive(*args, **kwargs)
+
+
+async def test_archive_stops_once_all_requested_keys_are_seen(tasks, megaplan_api):
+    route = megaplan_api.get("task", data=[ref("Task", 1)])
+    assert await tasks.find_missing_in_archive([1, 1]) == []
+    assert route.call_count == 1
+
+
+async def test_archive_rejects_mismatched_card(tasks, megaplan_api):
+    megaplan_api.get("task", data=[])
+    megaplan_api.get("project/1", data=ref("Task", 1))
+    with pytest.raises(MegaplanError, match="does not match"):
+        await tasks.find_missing_in_archive(links=[ref("Project", 1)])
+
+
+async def test_staff_catalogue_cycle_is_not_an_empty_directory(employees, megaplan_api):
+    route = megaplan_api.get(
+        "employeeFilter", data=[ref("EmployeeFilter", str(i)) for i in range(100)]
+    )
+    with pytest.raises(MegaplanError, match="employeeFilter"):
+        await anext(employees.iterate(include_dismissed=True))
+    assert params(route.calls[1].request)["pageAfter"] == ref("EmployeeFilter", "99")
+
+
+async def test_staff_continuation_across_directories_skips_duplicates(employees, megaplan_api):
+    megaplan_api.get(
+        "employeeFilter", data=[ref("EmployeeFilter", k) for k in ("all", "not_working")]
+    )
+
+    def respond(request):
+        ids = [1, 2] if params(request)["filter"]["id"] == "all" else [2, 3]
+        return page([ref("Employee", i) for i in ids])
+
+    megaplan_api.get("employee").mock(side_effect=respond)
+    assert [row.id async for row in employees.iterate(include_dismissed=True, page_after=2)] == [3]
+    with pytest.raises(ValueError, match="absent"):
+        await anext(employees.iterate(include_dismissed=True, page_after=4))
