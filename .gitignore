@@ -79,6 +79,8 @@ docs/*
 !docs/server-limitations.md
 !docs/api-v3-8.2.md
 !docs/api-v3-8.2.csv
+!docs/api-v3-8.3.md
+!docs/api-v3-8.3.csv
 
 # Local worktrees
 .worktrees/
