@@ -1,0 +1,114 @@
+"""Products, services, categories and field metadata."""
+
+from __future__ import annotations
+
+import builtins
+from collections.abc import AsyncIterator
+from typing import Any
+
+from megaplan_sdk.models.commerce import Offer, OfferCategory
+from megaplan_sdk.models.program import ExtraField
+from megaplan_sdk.resources.base import BaseResource, positive_id
+
+
+class OffersResource(BaseResource):
+    """Browse and maintain the product and service catalogue."""
+
+    _page_content_type = "Offer"
+
+    async def list(
+        self,
+        *,
+        q: str | None = None,
+        filter: dict[str, Any] | None = None,
+        warehouse: dict[str, Any] | None = None,
+        limit: int = 100,
+        page_after: int | dict[str, Any] | None = None,
+        fields: list[str] | None = None,
+        sort_by: list[dict[str, str]] | None = None,
+    ) -> list[Offer]:
+        """Get a catalogue page filtered by text, OfferFilter or warehouse."""
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100")
+        params = self._build_list_params(
+            q=q,
+            filter=filter,
+            warehouse=warehouse,
+            limit=limit,
+            page_after=page_after,
+            fields=fields,
+            sort_by=sort_by,
+        )
+        return await self._get_list("/api/v3/offer", Offer, params)
+
+    async def iterate(
+        self,
+        limit: int = 100,
+        *,
+        q: str | None = None,
+        filter: dict[str, Any] | None = None,
+        warehouse: dict[str, Any] | None = None,
+        fields: builtins.list[str] | None = None,
+        sort_by: builtins.list[dict[str, str]] | None = None,
+    ) -> AsyncIterator[Offer]:
+        """Walk all matching catalogue pages."""
+        async for item in self._iterate_collection(
+            "/api/v3/offer",
+            Offer,
+            limit=limit,
+            q=q,
+            filter=filter,
+            warehouse=warehouse,
+            fields=fields,
+            sort_by=sort_by,
+        ):
+            yield item
+
+    async def get(self, offer_id: int) -> Offer:
+        """Get a product or service by ID."""
+        return await self._get_entity("offer", positive_id(offer_id), Offer)
+
+    async def create(self, offer_data: dict[str, Any]) -> Offer:
+        """Create a product or service with a name and a Money price."""
+        return await self._create_entity("offer", offer_data, Offer)
+
+    async def update(self, offer_id: int, offer_data: dict[str, Any]) -> Offer:
+        """Submit only the supplied API fields."""
+        return await self._update_entity("offer", positive_id(offer_id), offer_data, Offer)
+
+    async def delete(self, offer_id: int) -> None:
+        """Delete a catalogue entry."""
+        await self._delete_entity("offer", positive_id(offer_id))
+
+    async def get_categories(self, *, parent_id: int | None = None) -> builtins.list[OfferCategory]:
+        """List categories, optionally under the specified parent."""
+        parent = (
+            {"contentType": "OfferCategory", "id": positive_id(parent_id)}
+            if parent_id is not None
+            else None
+        )
+        return await self._collection("/api/v3/offerCategory", OfferCategory, parent=parent)
+
+    async def get_category(self, category_id: int) -> OfferCategory:
+        """Get a category by ID."""
+        return await self._get_entity("offerCategory", positive_id(category_id), OfferCategory)
+
+    async def get_category_parents(self, category_id: int) -> builtins.list[OfferCategory]:
+        """List ancestors of a category in server order."""
+        return await self._collection(
+            f"/api/v3/offerCategory/{positive_id(category_id)}/parents", OfferCategory
+        )
+
+    async def get_category_fields(self, category_id: int) -> builtins.list[ExtraField]:
+        """Read fields defined for a specific category."""
+        return await self._collection(
+            f"/api/v3/offerCategory/{positive_id(category_id)}/fields", ExtraField
+        )
+
+    async def extra_fields(self) -> builtins.list[ExtraField]:
+        """Read custom fields for products and services."""
+        return await self._collection("/api/v3/offer/extraFields", ExtraField)
+
+    async def get_row_fields(self) -> builtins.list[ExtraField]:
+        """Read custom fields for line items."""
+        return await self._collection("/api/v3/offerRow/extraFields", ExtraField)

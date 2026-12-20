@@ -22,6 +22,32 @@ class Tax(BaseEntity):
     rate: float | None = None
 
 
+class OfferCategory(BaseEntity):
+    """Category in the product and service catalogue."""
+
+    content_type: str = Field("OfferCategory", alias="contentType")
+    type: str | None = None
+    parent: BaseEntity | None = None
+    parents: list[BaseEntity] | None = None
+
+
+class Offer(BaseEntity):
+    """A product or service with optional pricing, unit and category."""
+
+    content_type: str = Field("Offer", alias="contentType")
+    article: str | None = None
+    type: str | None = None
+    price: Money | None = None
+    price_without_tax: Money | None = Field(None, alias="priceWithoutTax")
+    tax: Tax | None = None
+    unit: BaseEntity | None = None
+    category: OfferCategory | None = None
+    description: str | None = None
+    quantity: float | None = None
+    available_quantity: float | None = Field(None, alias="availableQuantity")
+    is_dropped: bool | None = Field(None, alias="isDropped")
+
+
 class OfferRow(BaseEntity):
     """A deal line item, including quantities and server-calculated amounts."""
 

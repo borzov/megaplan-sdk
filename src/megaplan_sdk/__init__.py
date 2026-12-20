@@ -39,6 +39,8 @@ from megaplan_sdk.models.commerce import (
     Invoice,
     InvoiceRow,
     InvoiceTemplate,
+    Offer,
+    OfferCategory,
     Tax,
     TemplateVariable,
 )
@@ -87,6 +89,7 @@ from megaplan_sdk.pagination import Page
 from megaplan_sdk.resources.docs import DocsResource
 from megaplan_sdk.resources.filters import FiltersResource
 from megaplan_sdk.resources.invoices import InvoicesResource
+from megaplan_sdk.resources.offers import OffersResource
 from megaplan_sdk.resources.payers import PayersResource
 from megaplan_sdk.resources.programs import ProgramsResource
 from megaplan_sdk.resources.todos import TodosResource
@@ -120,6 +123,8 @@ __all__ = [
     "Tax",
     "Discount",
     "InvoiceTemplate",
+    "Offer",
+    "OfferCategory",
     "FinRealAccount",
     "TemplateVariable",
     "Deal",
@@ -136,6 +141,7 @@ __all__ = [
     "Payer",
     "PayerCreate",
     "PayerPatch",
+    "OffersResource",
     "InvoicesResource",
     "ProgramsResource",
     "PayersResource",

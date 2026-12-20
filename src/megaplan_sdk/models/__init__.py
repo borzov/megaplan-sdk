@@ -8,6 +8,8 @@ from megaplan_sdk.models.commerce import (
     Invoice,
     InvoiceRow,
     InvoiceTemplate,
+    Offer,
+    OfferCategory,
     Tax,
     TemplateVariable,
 )
@@ -58,6 +60,8 @@ __all__ = [
     "Tax",
     "Discount",
     "InvoiceTemplate",
+    "Offer",
+    "OfferCategory",
     "FinRealAccount",
     "TemplateVariable",
     "Deal",
