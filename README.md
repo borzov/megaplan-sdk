@@ -10,30 +10,20 @@
 
 ### Возможности 8.2.0
 
-В 8.2.0 появились действия задач и проектов, схемы сделок, дополнительные связи и версии документов. [Аудит покрытия API v3](docs/api-v3-8.2.md) · [Особенности сервера](docs/server-limitations.md).
+В 8.2.0 можно управлять задачами и проектами, читать схемы и связи сделок, работать с версиями документов. [Примечания к релизу](https://github.com/borzov/megaplan-sdk/releases/tag/v8.2.0) · [Аудит покрытия API v3](https://github.com/borzov/megaplan-sdk/blob/v8.2.0/docs/api-v3-8.2.md).
 
-Пример чтения с уже открытым клиентом и известными идентификаторами.
+Для обновления с 8.1.0 достаточно установить пакет. Дополнительные связи загружаются только по запросу.
+
+```bash
+python -m pip install --upgrade megaplan-sdk==8.2.0
+```
 
 ```python
-programs = await client.programs.list(with_possible_actions=["can_create"])
-if programs:
-    fields = await client.programs.get_fields(programs[0].id)
-    states = await client.programs.get_states(programs[0].id)
-
+# Внутри открытого клиента
 details = await client.deals.get_full_details(
     deal_id, include_contacts=True, include_payers=True, include_possible_triggers=True
 )
-versions = await client.docs.get_versions(doc_id)
-content = await client.docs.download_version(doc_id, revision="3")
 ```
-
-- Методы `tasks.accept()`, `tasks.finish()`, `projects.pause()` и `do_action()` меняют состояние объекта. Например, `await client.tasks.finish(task_id, text="Готово")` завершает работу над задачей.
-- `extra_fields()` возвращает описания полей задач, проектов, сделок и сотрудников. Для контрагента передайте тип, например `await client.contractors.extra_fields("ContractorHuman")`.
-- `deals.prepare()` получает черновик без сохранения. Для поиска дублей и тегов используйте `find_duplicates(name)` и `get_available_tags()`. Доступные триггеры конкретной сделки возвращает `get_possible_triggers(deal_id)`.
-- Новые связи в `get_full_details()` загружаются только по запросу. Для позиций добавьте `include_offer_rows=True`. При недоступности связи поле остаётся `None`. Прямой вызов `deals.get_offer_rows(deal_id)` передаёт ошибку доступа вызывающему коду.
-- `docs.new_version(doc_id, file)` создаёт версию из загруженного файла. Для `docs.set_actual_version(doc_id, version_id)` нужен ID версии. Для чтения через `get_version()` и `download_version()` используется номер ревизии.
-
-В версии 8.1.0 изменились повторы запросов, обработка ошибок и работа кэша. [Изменения для пользователей 0.8.0](#переход-с-080-на-810) · [Примечания к релизу](https://github.com/borzov/megaplan-sdk/releases/tag/v8.1.0).
 
 ### Переход с 0.8.0 на 8.1.0
 
@@ -67,6 +57,9 @@ content = await client.docs.download_version(doc_id, revision="3")
 - [Обработка ошибок](#обработка-ошибок)
 
 ### Работа с сущностями
+- [Действия задач и проектов](#действия-задач-и-проектов)
+- [Схемы сделок и пользовательские поля](#схемы-сделок-и-пользовательские-поля)
+- [Версии документов](#версии-документов)
 - [Общие паттерны](#общие-паттерны-работы-с-сущностями)
 - [Задачи](#работа-с-задачами)
 - [Проекты](#работа-с-проектами)
@@ -486,6 +479,26 @@ if details.history:
 - [Задачи](#работа-с-задачами)
 - [Проекты](#работа-с-проектами)
 - [Сделки](#работа-со-сделками)
+
+## Действия задач и проектов
+
+Методы меняют состояние карточки и возвращают обновлённый объект `Task` или `Project`. Передайте ID и при необходимости комментарий через `text=`. Доступные переходы зависят от состояния и прав пользователя.
+
+| Ресурс | Методы |
+|---|---|
+| `client.tasks` и `client.projects` | `finish()` завершает работу, `accept_work()` принимает результат, `reject_work()` отклоняет его |
+| Оба ресурса | `pause()`, `resume()`, `cancel()`, `renew()` |
+| Только `client.tasks` | `accept()`, `reject()`, `take()`, `delegate()`, `accept_deadline()`, `reject_deadline()` |
+
+Для передачи кода действия используйте `tasks.do_action(task_id, action, *, text=None, check_todos=None, next_tasks_status=None)` или `projects.do_action(project_id, action, *, text=None, check_todos=None)`. Флаг `check_todos` запрашивает проверку незавершённых дел, а `next_tasks_status` задаёт статус последующих задач.
+
+```python
+# Примеры записи для двух независимых карточек
+task = await client.tasks.do_action(task_id, "act_done", text="Готово", check_todos=True)
+project = await client.projects.pause(project_id, text="Ждём согласования")
+```
+
+SDK проверяет код действия и положительный целочисленный ID до отправки. Если соединение оборвалось после записи, проверьте состояние карточки перед повторным вызовом.
 
 ## Работа с задачами
 
@@ -1007,6 +1020,30 @@ details = await client.projects.get_full_details(
 
 Вехи для проектов работают аналогично вехам для задач. См. раздел [Работа с вехами](#работа-с-вехами-milestones) в разделе "Работа с задачами" для подробностей.
 
+## Схемы сделок и пользовательские поля
+
+`client.programs.list()` возвращает страницу схем, `iterate()` обходит каталог. Оба метода принимают `limit` от 1 до 100, `fields`, `with_inactive` и `with_possible_actions`. Для продолжения вручную у `list()` есть `page_after`. Некоторые серверы возвращают сразу весь каталог.
+
+```python
+async for program in client.programs.iterate(with_possible_actions=["can_create"]):
+    if "can_create" in (program.possible_actions or []):
+        entries = await client.programs.get_entry_points(program.id)
+        print(program.name, [state.name for state in entries])
+```
+
+| Метод client.programs | Результат |
+|---|---|
+| `get(program_id)`, `get_by_slug(slug)` | Карточка схемы `Program` по ID или строковому коду |
+| `get_states(program_id)` | Все состояния схемы |
+| `get_entry_points(program_id)` | Начальные состояния |
+| `get_possible_statuses(program_id)` | Целевые состояния, доступные пользователю на уровне схемы |
+| `get_triggers(program_id, *, trigger_type=None)` | Триггеры схемы с возможностью отбора по типу |
+| `get_fields(program_id, *, field_names=None, q=None)` | Описания полей с отбором по системным именам или поисковому запросу |
+
+Для задач, проектов, сделок и сотрудников вызовите `await client.tasks.extra_fields()`, `await client.projects.extra_fields()`, `await client.deals.extra_fields()` или `await client.employees.extra_fields()`. Для контрагентов укажите `await client.contractors.extra_fields("ContractorCompany")` или тип `"ContractorHuman"`.
+
+Методы возвращают список `ExtraField`. Поле `id` может быть строкой, `name` содержит системное имя, `hr_name` — подпись. Для построения формы используйте `is_required`, `is_multiple`, `enum_values` и `settings`. Эти методы только читают описания полей.
+
 ## Работа со сделками
 
 > **Примечание:** Базовые операции CRUD (list, get, create, update, delete) описаны в разделе [Общие паттерны работы с сущностями](#общие-паттерны-работы-с-сущностями).
@@ -1148,15 +1185,31 @@ history = await client.deals.get_status_history(deal_id=200)
 ### Проверка существования сделки
 
 ```python
-exists = await client.deals.check_exists(deal_params={
+exists = await client.deals.check_exists(deal={
     "name": "Название сделки",
     "contractor": {"contentType": "ContractorCompany", "id": 100}
     # ... другие параметры для проверки
 })
 # Параметры:
-#   deal_params: dict - Параметры для проверки
+#   deal: dict - Параметры для проверки
 # Возвращает: bool - True если сделка существует, False иначе
 ```
+
+### Подготовка сделки и связанные данные
+
+`await client.deals.prepare(status=state_id, fields=["name", "state"])` возвращает черновик `PreparedDeal` с серверными значениями по умолчанию. Оба аргумента можно опустить. В `status` передайте ID или объект `ProgramState`. Черновик может не иметь ID. Вызов ничего не сохраняет.
+
+| Метод client.deals | Что возвращает |
+|---|---|
+| `find_duplicates(name)` | Сделки с возможным совпадением по названию |
+| `get_available_tags(name=None)` | Доступные теги с необязательным отбором по имени |
+| `get_contractor(deal_id)` | Карточку контрагента сделки |
+| `get_contacts(deal_id)` | Контакты сделки |
+| `get_payers(deal_id)` | Плательщиков контрагента |
+| `get_offer_rows(deal_id, *, q=None, filter=None, warehouse=None)` | Позиции сделки с отбором по тексту, фильтру или складу |
+| `get_possible_triggers(deal_id)` | Триггеры, доступные для этой сделки в её текущем состоянии |
+
+Все методы таблицы асинхронные. Вызывайте их через `await`. Для одновременной загрузки нескольких связей используйте `get_full_details()`.
 
 ### Получение полной информации о сделке
 
@@ -1172,6 +1225,10 @@ details = await client.deals.get_full_details(
     include_manager_details=True,          # Загрузить полные данные ответственного
     include_contractor_details=True,       # Загрузить полные данные контрагента
     include_related_tasks=True,            # Загрузить связанные задачи (/deal/{id}/linkedTasks)
+    include_contacts=True,
+    include_payers=True,
+    include_offer_rows=True,
+    include_possible_triggers=True,
     comments_limit=50,                     # Лимит комментариев (опционально)
     history_limit=100                      # Лимит записей истории (опционально)
 )
@@ -1186,8 +1243,36 @@ details = await client.deals.get_full_details(
 - `manager_details: Employee | None` - Полные данные ответственного
 - `contractor_details: Contractor | None` - Полные данные контрагента
 - `related_tasks: list[Task] | None` - Связанные задачи
+- `contacts: list[Contractor] | None` — контакты
+- `payers: list[Payer] | None` — плательщики
+- `offer_rows: list[OfferRow] | None` — позиции
+- `possible_triggers: list[ProgramTrigger] | None` — доступные триггеры
+
+Четыре новых флага передаются по имени, по умолчанию каждый равен `False`. Значение `None` означает, что связь не запрашивали или загрузка не удалась. Пустой список означает успешный ответ без данных. Для явной обработки ошибки 403 вызовите `await client.deals.get_offer_rows(deal_id)` и обработайте `AuthorizationError`.
 
 > **Примечание:** Общее описание метода `get_full_details()` и примеры использования см. в разделе [Общие паттерны работы с сущностями](#общие-паттерны-работы-с-сущностями).
+
+## Версии документов
+
+`await client.docs.get_versions(doc_id)` возвращает список `DocVersion`, а `await client.docs.get_actual_version(doc_id)` — текущую версию. Номер ревизии `revision` и ID объекта версии `id` могут различаться.
+
+```python
+version = await client.docs.get_version(doc_id, revision="3")
+content = await client.docs.download_version(doc_id, revision=3)
+current_content = await client.docs.download_version(doc_id)
+```
+
+Для чтения передавайте номер ревизии целым числом или строкой цифр. Скачивание возвращает `bytes`. Если содержимое недоступно для скачивания, возможен `ValueError`.
+
+Оба следующих вызова изменяют документ и возвращают обновлённую карточку `Doc`. Первый использует ранее загруженный файл, второй назначает текущей выбранную версию.
+
+```python
+# Добавить версию по ссылке на файл
+doc = await client.docs.new_version(doc_id, {"contentType": "File", "id": file_id})
+
+# Отдельная операция для возврата к ранее выбранной версии
+doc = await client.docs.set_actual_version(doc_id, version_id=version.id)
+```
 
 ## Работа с делами (Todos)
 

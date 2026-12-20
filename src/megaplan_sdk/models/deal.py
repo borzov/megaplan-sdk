@@ -153,6 +153,13 @@ class DealFullDetails(MainEntityProxyMixin, BaseModel):
         manager_details: Full manager (responsible) employee details (if requested).
         contractor_details: Full contractor details (if requested).
         related_tasks: Tasks related to this deal (if requested).
+        contacts: Contact profiles linked to the deal.
+        payers: Payers available for the contractor.
+        offer_rows: Line items on this deal.
+        possible_triggers: Triggers available in the current state.
+
+    Optional collections are None when omitted or unavailable and empty
+    when a successful request returned no entries.
     """
 
     _main_field: ClassVar[str] = "deal"
