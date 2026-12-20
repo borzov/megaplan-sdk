@@ -7,6 +7,7 @@ from typing import Any, ClassVar
 from pydantic import BaseModel, ConfigDict, Field
 
 from megaplan_sdk.models.base import BaseEntity
+from megaplan_sdk.models.commerce import Invoice
 from megaplan_sdk.models.commerce import OfferRow as OfferRow
 from megaplan_sdk.models.common import DateTime, MainEntityProxyMixin, Money, TimestampMixin
 from megaplan_sdk.models.contractor import Contractor
@@ -142,6 +143,8 @@ class DealFullDetails(MainEntityProxyMixin, BaseModel):
         manager_details: Full manager (responsible) employee details (if requested).
         contractor_details: Full contractor details (if requested).
         related_tasks: Tasks related to this deal (if requested).
+        linked_invoices: Invoices linked to the deal.
+        assigned_tags: Tags attached to the deal.
         contacts: Contact profiles linked to the deal.
         payers: Payers available for the contractor.
         offer_rows: Line items on this deal.
@@ -161,6 +164,8 @@ class DealFullDetails(MainEntityProxyMixin, BaseModel):
     manager_details: Any | None = None
     contractor_details: Any | None = None
     related_tasks: list[Any] | None = None
+    linked_invoices: list[Invoice] | None = None
+    assigned_tags: list[BaseEntity] | None = None
     contacts: list[Contractor] | None = None
     payers: list[Payer] | None = None
     offer_rows: list[OfferRow] | None = None

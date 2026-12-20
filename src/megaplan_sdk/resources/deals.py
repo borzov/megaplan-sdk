@@ -11,11 +11,13 @@ from megaplan_sdk.constants import (
     DEFAULT_SORT_RECENT,
     ContentType,
 )
+from megaplan_sdk.exceptions import MegaplanError
 from megaplan_sdk.helpers import normalize_state_name
 from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.logging_config import logger
 from megaplan_sdk.models.base import BaseEntity
 from megaplan_sdk.models.comment import Comment
+from megaplan_sdk.models.commerce import Invoice
 from megaplan_sdk.models.contractor import Contractor
 from megaplan_sdk.models.deal import Deal, DealFullDetails, OfferRow, PreparedDeal, ProgramState
 from megaplan_sdk.models.employee import Employee
@@ -26,7 +28,7 @@ from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.pagination import Page
 from megaplan_sdk.registry import filter_content_type_for
 from megaplan_sdk.resources._expand import ExpandRule
-from megaplan_sdk.resources.base import BaseResource
+from megaplan_sdk.resources.base import BaseResource, positive_id
 from megaplan_sdk.resources.full_details import FullDetailsMixin, RelatedDataConfig
 from megaplan_sdk.types import FilterType
 
@@ -106,6 +108,8 @@ class DealsResource(BaseResource, FullDetailsMixin):
         )
         # Define config after __init__ to avoid circular import
         self._full_details_config = [
+            RelatedDataConfig("linked_invoices", "include_invoices", "get_invoices"),
+            RelatedDataConfig("assigned_tags", "include_tags", "get_tags"),
             RelatedDataConfig("contacts", "include_contacts", "get_contacts"),
             RelatedDataConfig("payers", "include_payers", "get_payers"),
             RelatedDataConfig("offer_rows", "include_offer_rows", "get_offer_rows"),
@@ -807,6 +811,8 @@ class DealsResource(BaseResource, FullDetailsMixin):
         include_payers: bool = False,
         include_offer_rows: bool = False,
         include_possible_triggers: bool = False,
+        include_invoices: bool = False,
+        include_tags: bool = False,
     ) -> DealFullDetails:
         """Get full deal details with related entities.
 
@@ -826,6 +832,8 @@ class DealsResource(BaseResource, FullDetailsMixin):
             include_payers: Load payers for this deal.
             include_offer_rows: Load offer rows for this deal.
             include_possible_triggers: Load possible triggers for this deal.
+            include_invoices: Load invoices into linked_invoices.
+            include_tags: Load attached tags into assigned_tags.
 
             resolve_participants: Resolve ``auditors`` to full Employee
                 objects via one cached batch (#35). On by default —
@@ -888,6 +896,8 @@ class DealsResource(BaseResource, FullDetailsMixin):
                 include_payers=include_payers,
                 include_offer_rows=include_offer_rows,
                 include_possible_triggers=include_possible_triggers,
+                include_invoices=include_invoices,
+                include_tags=include_tags,
                 comments_limit=comments_limit,
                 history_limit=history_limit,
             ),
@@ -1003,3 +1013,79 @@ class DealsResource(BaseResource, FullDetailsMixin):
             }
         response = await self._http.get("/api/v3/deal/prepared", params=params or None)
         return PreparedDeal.model_validate(response["data"])
+
+    async def get_invoices(self, deal_id: int) -> builtins.list[Invoice]:
+        """Get all invoices linked to a deal."""
+        return await self._collection(f"/api/v3/deal/{positive_id(deal_id)}/invoices", Invoice)
+
+    async def get_tags(self, deal_id: int) -> builtins.list[BaseEntity]:
+        """Read tags assigned to the specified deal."""
+        return await self._collection(f"/api/v3/deal/{positive_id(deal_id)}/tags", BaseEntity)
+
+    async def add_tag(self, deal_id: int, tag_id: int) -> BaseEntity:
+        """Attach an existing tag and return the server's entity reference."""
+        path = f"/api/v3/deal/{positive_id(deal_id)}/tags"
+        link = {"contentType": "Tag", "id": positive_id(tag_id)}
+        with invalidate_after_write(self._cache, "deal"):
+            response = await self._http.post(path, json_data=link)
+        return BaseEntity.model_validate(response["data"])
+
+    async def remove_tag(self, deal_id: int, tag_id: int) -> builtins.list[BaseEntity]:
+        """Detach a tag from one deal and return the resulting tags."""
+        path = f"/api/v3/deal/{positive_id(deal_id)}/tags/{positive_id(tag_id)}"
+        with invalidate_after_write(self._cache, "deal"):
+            response = await self._http.delete(path)
+        return [BaseEntity.model_validate(tag) for tag in response["data"]]
+
+    async def update_tag(self, tag_id: int, tag_data: dict[str, Any]) -> BaseEntity:
+        """Update a tag in the shared deal tag catalogue."""
+        return await self._update_entity("deal/tags", positive_id(tag_id), tag_data, BaseEntity)
+
+    async def delete_tag(self, tag_id: int) -> BaseEntity:
+        """Delete a tag from the shared catalogue, affecting every linked deal."""
+        path = f"/api/v3/deal/tags/{positive_id(tag_id)}"
+        with invalidate_after_write(self._cache, "deal"):
+            response = await self._http.delete(path)
+        return BaseEntity.model_validate(response["data"])
+
+    async def set_offer_rows(self, deal_id: int, positions: builtins.list[dict[str, Any]]) -> Deal:
+        """Submit the full positions field. Include any existing lines you wish to keep."""
+        return await self.update(positive_id(deal_id), {"positions": positions})
+
+    async def update_offer_row(
+        self, row_id: int, row_data: dict[str, Any]
+    ) -> builtins.list[Deal | OfferRow]:
+        """Update a line by its own ID and retain mixed response order."""
+        path = f"/api/v3/offerRow/{positive_id(row_id)}"
+        with invalidate_after_write(self._cache, "deal", "offerRow"):
+            response = await self._http.post(path, json_data=row_data)
+        items: builtins.list[Deal | OfferRow] = []
+        for item in response["data"]:
+            if item.get("contentType") == "OfferRow":
+                items.append(OfferRow.model_validate(item))
+            elif item.get("contentType") == "Deal":
+                items.append(Deal.model_validate(item))
+            else:
+                raise MegaplanError("Expected Deal or OfferRow in line update")
+        return items
+
+    async def delete_offer_row(self, row_id: int) -> Deal:
+        """Delete one line by its own ID and return the updated deal."""
+        path = f"/api/v3/offerRow/{positive_id(row_id)}"
+        with invalidate_after_write(self._cache, "deal", "offerRow"):
+            response = await self._http.delete(path)
+        return Deal.model_validate(response["data"])
+
+    async def sort_offer_rows(
+        self, deal_id: int, row_id: int, *, after_id: int | None = None
+    ) -> None:
+        """Order a line using the current and optional after references."""
+        path = f"/api/v3/deal/{positive_id(deal_id)}/sortOfferRows"
+        body: dict[str, Any] = {
+            "contentType": "OfferRowSortRequest",
+            "current": {"contentType": "OfferRow", "id": positive_id(row_id)},
+        }
+        if after_id is not None:
+            body["after"] = {"contentType": "OfferRow", "id": positive_id(after_id)}
+        with invalidate_after_write(self._cache, "deal"):
+            await self._http.post(path, json_data=body)
