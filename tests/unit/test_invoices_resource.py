@@ -1,6 +1,7 @@
 """Contract checks for invoices, supporting data and shared offer rows."""
 
 import json
+from typing import Any
 from urllib.parse import unquote
 
 import httpx
@@ -47,8 +48,10 @@ async def invoices(megaplan_api):
         yield sdk.invoices
 
 
-def query(call):
-    return json.loads(unquote(call.request.url.query.decode()))
+def query(request: httpx.Request) -> dict[str, Any]:
+    params = json.loads(unquote(request.url.query.decode()))
+    assert isinstance(params, dict)
+    return params
 
 
 async def test_invoice_list_and_card(invoices, megaplan_api):
@@ -63,7 +66,7 @@ async def test_invoice_list_and_card(invoices, megaplan_api):
         fields=["number"],
     )
     assert rows[0].id == 31 and rows[0].rows is None
-    assert query(route.calls[0]) == {
+    assert query(route.calls[0].request) == {
         "limit": 5,
         "statusFilterId": "paid",
         "periodFilterId": "month",
@@ -92,8 +95,8 @@ async def test_invoice_iteration_preserves_filters(invoices, megaplan_api):
     assert [
         i.id async for i in invoices.iterate(status_filter_id="paid", period_filter_id="year")
     ] == [31, 32]
-    assert query(route.calls[1]) == {
-        **query(route.calls[0]),
+    assert query(route.calls[1].request) == {
+        **query(route.calls[0].request),
         "pageAfter": {"contentType": "Invoice", "id": "31"},
     }
 
@@ -104,6 +107,8 @@ async def test_rows_and_templates(invoices, megaplan_api):
     megaplan_api.get("invoice/31/rows", data=[ROW])
     (row,) = await invoices.get_rows(31)
     assert InvoiceRow is OfferRow and isinstance(row, InvoiceRow)
+    assert row.offer is not None and row.tax is not None
+    assert row.discount is not None and row.sum is not None
     assert (
         row.offer.id == 7
         and row.quantity == 1.5
@@ -130,7 +135,7 @@ async def test_rows_and_templates(invoices, megaplan_api):
         "invoice/templateVariables", data=[{"contentType": "Variable", "name": "number"}]
     )
     assert (await invoices.get_template_variables(only_for_file_name=False))[0].name == "number"
-    assert query(variables.calls[0]) == {"onlyForFileName": False}
+    assert query(variables.calls[0].request) == {"onlyForFileName": False}
 
 
 async def test_invoice_writes_send_exact_fields(invoices, megaplan_api):

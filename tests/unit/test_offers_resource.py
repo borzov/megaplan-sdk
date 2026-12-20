@@ -1,6 +1,7 @@
 """Catalog, hierarchy and wire-level tests for product and service requests."""
 
 import json
+from typing import Any
 from urllib.parse import unquote
 
 import httpx
@@ -27,8 +28,10 @@ async def offers(megaplan_api):
         yield sdk.offers
 
 
-def query(call):
-    return json.loads(unquote(call.request.url.query.decode()))
+def query(request: httpx.Request) -> dict[str, Any]:
+    params = json.loads(unquote(request.url.query.decode()))
+    assert isinstance(params, dict)
+    return params
 
 
 async def test_catalogue_search_preserves_filter_and_warehouse(offers, megaplan_api):
@@ -39,7 +42,7 @@ async def test_catalogue_search_preserves_filter_and_warehouse(offers, megaplan_
         q="Delivery", filter=saved, warehouse=warehouse, page_after=2, limit=10, fields=["price"]
     )
     assert item.category.id == 3 and item.price.value == 79.99 and item.tax.rate == 10
-    assert query(route.calls[0]) == {
+    assert query(route.calls[0].request) == {
         "q": "Delivery",
         "filter": saved,
         "warehouse": warehouse,
@@ -60,7 +63,7 @@ async def test_catalogue_iterate(offers, megaplan_api):
         ]
     )
     assert [o.id async for o in offers.iterate(limit=1, q="service")] == [7]
-    assert query(route.calls[1]) == {
+    assert query(route.calls[1].request) == {
         "q": "service",
         "limit": 1,
         "pageAfter": {"contentType": "Offer", "id": "7"},
@@ -87,7 +90,7 @@ async def test_categories_and_metadata(offers, megaplan_api):
     route = megaplan_api.get("offerCategory", data=[CATEGORY])
     (category,) = await offers.get_categories(parent_id=1)
     assert category.id == 3
-    assert query(route.calls[0])["parent"] == {"contentType": "OfferCategory", "id": 1}
+    assert query(route.calls[0].request)["parent"] == {"contentType": "OfferCategory", "id": 1}
     megaplan_api.get("offerCategory/3", data=CATEGORY)
     assert (await offers.get_category(3)).name == "Services"
     megaplan_api.get("offerCategory/3/parents", data=[dict(CATEGORY, id="1")])
