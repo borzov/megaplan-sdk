@@ -28,6 +28,13 @@ T = TypeVar("T")
 _EMPLOYEE_CONCURRENCY = 8
 
 
+def positive_id(value: int) -> int:
+    """Validate an integer identifier before interpolating it into an API path."""
+    if type(value) is not int or value < 1:
+        raise ValueError("Expected a positive integer ID")
+    return value
+
+
 class BaseResource(
     HistoryMixin, EntityTodosMixin, ListParamsMixin, RelatedMixin, metaclass=IdParamMeta
 ):

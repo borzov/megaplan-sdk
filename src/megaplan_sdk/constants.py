@@ -15,6 +15,7 @@ class ContentType:
     TODO_TAKE_ACTION_REQUEST = "TodoTakeActionRequest"
     PROJECT = "Project"
     DEAL = "Deal"
+    INVOICE = "Invoice"
     EMPLOYEE = "Employee"
     CONTRACTOR = "Contractor"
     CONTRACTOR_COMPANY = "ContractorCompany"

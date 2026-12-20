@@ -7,6 +7,7 @@ from typing import Any, ClassVar
 from pydantic import BaseModel, ConfigDict, Field
 
 from megaplan_sdk.models.base import BaseEntity
+from megaplan_sdk.models.commerce import OfferRow as OfferRow
 from megaplan_sdk.models.common import DateTime, MainEntityProxyMixin, Money, TimestampMixin
 from megaplan_sdk.models.contractor import Contractor
 from megaplan_sdk.models.payer import Payer
@@ -119,18 +120,6 @@ class PreparedDeal(BaseModel):
     name: str | None = None
     state: ProgramState | None = None
     program: BaseEntity | None = None
-
-
-class OfferRow(BaseEntity):
-    """A deal line item, including quantities and server-calculated amounts."""
-
-    content_type: str = Field("OfferRow", alias="contentType")
-    quantity: float | None = None
-    offer: BaseEntity | None = None
-    unit: BaseEntity | None = None
-    price: Money | None = None
-    sum: Money | None = None
-    tax_sum: Money | None = Field(None, alias="taxSum")
 
 
 class DealFullDetails(MainEntityProxyMixin, BaseModel):

@@ -25,6 +25,7 @@ from megaplan_sdk.resources.departments import DepartmentsResource
 from megaplan_sdk.resources.docs import DocsResource, compact_employee_refs
 from megaplan_sdk.resources.employees import EmployeesResource
 from megaplan_sdk.resources.filters import FiltersResource
+from megaplan_sdk.resources.invoices import InvoicesResource
 from megaplan_sdk.resources.knowledge_article import KnowledgeArticleResource
 from megaplan_sdk.resources.knowledge_base import KnowledgeBaseResource
 from megaplan_sdk.resources.notifications import NotificationsResource
@@ -145,6 +146,7 @@ class MegaplanClient:
             default_comments_limit=default_comments_limit,
             default_history_limit=default_history_limit,
         )
+        self.invoices = InvoicesResource(self._http, cache=self._cache)
         self.programs = ProgramsResource(self._http, cache=self._cache)
         self.projects = ProjectsResource(
             self._http,

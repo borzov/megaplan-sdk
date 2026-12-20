@@ -35,6 +35,7 @@ class EntityInfo:
 
 
 _ENTITIES: tuple[EntityInfo, ...] = (
+    EntityInfo("invoice", ContentType.INVOICE),
     EntityInfo("task", ContentType.TASK),
     # "todo" is a separate entity (Дела), not a task alias: it has its own
     # ID space (GET /api/v3/todo/{id} 404s for a task id and vice versa).

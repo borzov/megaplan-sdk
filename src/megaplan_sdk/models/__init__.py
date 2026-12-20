@@ -2,6 +2,15 @@
 
 from megaplan_sdk.models.base import BaseEntity
 from megaplan_sdk.models.bulk import BulkEntitiesResult
+from megaplan_sdk.models.commerce import (
+    Discount,
+    FinRealAccount,
+    Invoice,
+    InvoiceRow,
+    InvoiceTemplate,
+    Tax,
+    TemplateVariable,
+)
 from megaplan_sdk.models.common import File, Meta, Pagination, SortField
 from megaplan_sdk.models.contact import Address, ContactInfo
 from megaplan_sdk.models.deal import Deal, OfferRow, PreparedDeal, ProgramState, TradeFilter
@@ -44,6 +53,13 @@ __all__ = [
     "ProjectFilter",
     "PreparedDeal",
     "OfferRow",
+    "Invoice",
+    "InvoiceRow",
+    "Tax",
+    "Discount",
+    "InvoiceTemplate",
+    "FinRealAccount",
+    "TemplateVariable",
     "Deal",
     "TradeFilter",
     "ProgramState",
