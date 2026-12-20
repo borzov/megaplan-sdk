@@ -1,6 +1,7 @@
 """Integration tests for MegaplanClient."""
 
 import os
+from unittest.mock import patch
 
 import pytest
 import respx
@@ -143,17 +144,20 @@ async def test_real_cache_integration():
         cache_ttl=300,
         cache_max_size=100,
     ) as client:
-        # First request - should fetch from API
-        tasks1 = await client.tasks.list(limit=5)
+        tasks = await client.tasks.list(limit=1)
+        if not tasks:
+            pytest.skip("Requires a visible task")
+        task_id = tasks[0].id
+        with patch.object(client._http, "post", wraps=client._http.post) as post:
+            first = await client.tasks.get_many([task_id])
+            assert first[task_id].id == task_id
+            post.assert_awaited_once()
 
-        # Second request - should use cache if same query
-        tasks2 = await client.tasks.list(limit=5)
+            cached = await client.tasks.get_many([task_id])
+            assert cached == first
+            post.assert_awaited_once()
 
-        # Both should return same results
-        assert len(tasks1) == len(tasks2)
-
-        # Check cache stats
-        stats = client.cache.stats() if client.cache else None
-        if stats:
-            assert stats["size"] >= 0
-            assert "types" in stats
+            client.clear_cache_type("Task")
+            refreshed = await client.tasks.get_many([task_id])
+            assert refreshed[task_id].id == task_id
+            assert post.await_count == 2

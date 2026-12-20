@@ -4,6 +4,7 @@ import json
 from urllib.parse import unquote
 
 import pytest
+from httpx import Response
 from pydantic import ValidationError
 
 USER = {"contentType": "Employee", "id": 7}
@@ -89,3 +90,19 @@ async def test_malformed_node_cannot_be_used_as_task_id(tasks, megaplan_api, bad
     with pytest.raises(ValidationError) as error:
         await tasks.tree_level()
     assert error.value.errors()[0]["loc"] == ("id",)
+
+
+async def test_numeric_task_filter_uses_saved_filter_link(tasks, megaplan_api):
+    route = megaplan_api.get("task", data=[TASK])
+    assert (await tasks.list(filter=5))[0].id == 9
+    params = json.loads(unquote(route.calls[0].request.url.query.decode()))
+    assert params["filter"] == {"contentType": "TaskFilter", "id": "5"}
+
+
+async def test_project_iteration_continues_after_last_project(projects, megaplan_api):
+    route = megaplan_api.get("project").mock(
+        side_effect=[Response(200, json={"data": [PROJECT]}), Response(200, json={"data": []})]
+    )
+    assert [row.id async for row in projects.iterate(limit=1)] == [12]
+    params = json.loads(unquote(route.calls[1].request.url.query.decode()))
+    assert params["pageAfter"] == PROJECT
