@@ -493,3 +493,56 @@ def test_filter_config_aliases_are_one_type():
     assert TaskFilterConfig is FilterConfig
     assert TradeFilterConfig is FilterConfig
     assert ProjectFilterConfig is FilterConfig
+
+
+@pytest.mark.parametrize(
+    "operator,value,comparison,expected",
+    [
+        ("lt", 4, "less", 4),
+        ("contains", "Sales", "contains", "Sales"),
+        ("eq", 7, "equals", 7),
+        ("in", 7, "equals", [7]),
+    ],
+)
+def test_where_serializes_operator_and_value(operator, value, comparison, expected):
+    result = TaskFilterBuilder().where("field", operator, value).build()
+    (term,) = result["config"]["termGroup"]["terms"]
+    assert term["comparison"] == comparison and term["value"] == expected
+
+
+def test_exclude_enumerated_states():
+    states = ["done", "cancelled"]
+    result = TaskFilterBuilder().field_enum("status").not_in_list(states).build()
+    (term,) = result["config"]["termGroup"]["terms"]
+    assert term == {
+        "contentType": "FilterTermEnum",
+        "field": "status",
+        "comparison": "not_equals",
+        "value": states,
+    }
+
+
+@pytest.mark.parametrize(
+    "method,args",
+    [
+        ("equals", (1,)),
+        ("not_equals", (1,)),
+        ("less_than", (5,)),
+        ("greater_than_or_equal", (3,)),
+        ("less_than_or_equal", (3,)),
+        ("between", (3, 7)),
+        ("not_in_list", (["done"],)),
+    ],
+)
+def test_operator_requires_a_compatible_field(method, args):
+    builder = TaskFilterBuilder()
+    if method not in {"equals", "not_equals"}:
+        builder.field("description")
+    with pytest.raises(ValueError, match="field"):
+        getattr(builder, method)(*args)
+
+
+@pytest.mark.parametrize("bounds", [(1,), [1, 2, 3], "12"])
+def test_between_rejects_malformed_bounds(bounds):
+    with pytest.raises(ValueError, match="between"):
+        TaskFilterBuilder().where("amount", "between", bounds)

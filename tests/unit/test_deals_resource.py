@@ -1,8 +1,11 @@
 """Unit tests for DealsResource."""
 
 import json
+from urllib.parse import unquote
 
 import pytest
+
+from megaplan_sdk import AuthorizationError, ProgramState
 
 
 async def test_create_deal(megaplan_api, deals):
@@ -267,3 +270,36 @@ async def test_get_many_returns_dict_by_id_and_drops_missing(megaplan_api, deals
     body = json.loads(route.calls.last.request.content)
     assert isinstance(body, list)
     assert {"contentType": "Deal", "id": "2001001"} in body
+
+
+async def test_check_exists_preserves_input_and_normalizes_links(megaplan_api, deals):
+    route = megaplan_api.get("deal/checkDealExist", data={"exists": True})
+    data = {
+        "name": "Test",
+        "manager": {"contentType": "Employee", "id": "7"},
+        "state": {"contentType": "ProgramState", "id": "draft"},
+    }
+    assert await deals.check_exists(filter="12", deal=data, query="Test", status=ProgramState(id=3))
+    params = json.loads(unquote(route.calls[0].request.url.query.decode()))
+    assert params["filter"] == {"contentType": "TradeFilter", "id": 12}
+    assert params["query"] == "Test" and params["status"]["id"] == 3
+    assert params["deal"] == {**data, "manager": {"contentType": "Employee", "id": 7}}
+    assert data["manager"]["id"] == "7"
+
+
+async def test_check_exists_does_not_hide_permission_error(megaplan_api, deals):
+    megaplan_api.get("deal/checkDealExist", status=403)
+    with pytest.raises(AuthorizationError):
+        await deals.check_exists(filter="saved")
+
+
+async def test_deal_list_status_and_base_links(megaplan_api, deals):
+    route = megaplan_api.get("deal", data=[])
+    parent = {"contentType": "Task", "id": 7}
+    await deals.list(filter=3, status=ProgramState(id=4), base_on=parent)
+    params = json.loads(unquote(route.calls[0].request.url.query.decode()))
+    assert params["filter"] == {"contentType": "TradeFilter", "id": "3"}
+    assert params["baseOn"] == parent and params["status"]["id"] == 4
+    with pytest.raises(ValueError, match="fields"):
+        await deals.list(state_in=["Closed"], fields="state")
+    assert route.call_count == 1
