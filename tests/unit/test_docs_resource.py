@@ -204,3 +204,17 @@ async def test_revision_writes(client, megaplan_api):
         await client.docs.set_actual_version(1, 0)
     with pytest.raises(ValueError):
         await client.docs.new_version(1, VERSION)
+
+
+async def test_invalid_document_and_page_never_send_requests(client):
+    with pytest.raises(ValueError, match="ID"):
+        await client.docs.new_version(True, CONTENT)
+    with pytest.raises(ValueError, match="limit"):
+        await anext(client.docs.iterate(1, limit=0))
+
+
+async def test_historical_download_rejects_external_origin(client, megaplan_api):
+    version = dict(VERSION, content=dict(CONTENT, path="https://elsewhere.invalid/file"))
+    megaplan_api.get("doc/1/versionByRevision/3", data=version)
+    with pytest.raises(ValueError):
+        await client.docs.download_version(1, "3")

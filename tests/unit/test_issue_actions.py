@@ -63,3 +63,29 @@ async def test_failed_action_invalidates_and_never_replays(megaplan_api):
             await client.tasks.finish(5)
         await client.tasks.get_many([5])
     assert action.call_count == 1 and batch.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "method,action",
+    [
+        ("accept_deadline", "act_accept_deadline"),
+        ("reject_deadline", "act_reject_deadline"),
+        ("delegate", "act_delegate"),
+        ("take", "act_takeup"),
+    ],
+)
+async def test_task_specific_actions(tasks, megaplan_api, method, action):
+    route = megaplan_api.post("task/7/doAction", data={"id": 7, "contentType": "Task"})
+    assert (await getattr(tasks, method)(7, text="ok")).id == 7
+    assert json.loads(route.calls[0].request.content) == {
+        "contentType": "TaskActionRequest",
+        "action": action,
+        "text": "ok",
+    }
+
+
+@pytest.mark.parametrize("bad_id", [True, 0, -1, "1/2"])
+async def test_reject_invalid_issue_id_before_write(tasks, projects, bad_id):
+    for resource in (tasks, projects):
+        with pytest.raises(ValueError, match="ID"):
+            await resource.finish(bad_id)

@@ -97,3 +97,39 @@ async def test_metadata_preserves_field_identifiers(sdk, megaplan_api):
     route = megaplan_api.get("program/1/fields", data=[FIELD])
     assert (await sdk.programs.get_fields(1, field_names=["customA"]))[0].name == "customA"
     assert query(route.calls[0].request)["fieldNames"] == ["customA"]
+
+
+@pytest.mark.parametrize("limit", [True, 0, 101])
+async def test_invalid_page_size_before_request(sdk, limit):
+    with pytest.raises(ValueError, match="limit"):
+        await sdk.programs.list(limit=limit)
+    with pytest.raises(ValueError, match="limit"):
+        await anext(sdk.programs.iterate(limit=limit))
+
+
+@pytest.mark.parametrize("data,message", [({}, "collection"), ([], "Empty page")])
+async def test_invalid_page_does_not_silently_truncate(sdk, megaplan_api, data, message):
+    megaplan_api.get("program", json={"data": data, "meta": {"pagination": {"hasMoreNext": True}}})
+    with pytest.raises(MegaplanError, match=message):
+        await anext(sdk.programs.iterate())
+
+
+async def test_program_cursor_and_filters_survive_server_page_cap(sdk, megaplan_api):
+    route = megaplan_api.get("program").mock(
+        side_effect=[
+            httpx.Response(200, json={"data": [PROGRAM], "meta": {"pagination": {"count": 2}}}),
+            httpx.Response(
+                200, json={"data": [dict(PROGRAM, id="2")], "meta": {"pagination": {"count": 2}}}
+            ),
+        ]
+    )
+    ids = [
+        p.id
+        async for p in sdk.programs.iterate(
+            with_inactive=True, with_possible_actions=["can_export"]
+        )
+    ]
+    assert ids == [1, 2]
+    first, second = [query(call.request) for call in route.calls]
+    assert first["withPossibleActions"] == ["can_export"] and first["withInactivePrograms"]
+    assert second == {**first, "pageAfter": {"contentType": "Program", "id": "1"}}
