@@ -8,22 +8,20 @@
 
 Профессиональная Python-библиотека для работы с API Мегаплана версии 3.
 
-### Возможности 8.2.0
+### Возможности 8.3.0
 
-В 8.2.0 можно управлять задачами и проектами, читать схемы и связи сделок, работать с версиями документов. [Примечания к релизу](https://github.com/borzov/megaplan-sdk/releases/tag/v8.2.0) · [Аудит покрытия API v3](https://github.com/borzov/megaplan-sdk/blob/v8.2.0/docs/api-v3-8.2.md).
+В SDK появились [счета и каталог](#счета-и-каталог), операции с позициями и тегами сделок. В [аудите API v3](https://github.com/borzov/megaplan-sdk/blob/v8.3.0/docs/api-v3-8.3.md) приведены результаты проверки новых маршрутов.
 
-Для обновления с 8.1.0 достаточно установить пакет. Дополнительные связи загружаются только по запросу.
-
-```bash
-python -m pip install --upgrade megaplan-sdk==8.2.0
-```
+Для перехода с 8.2.0 менять вызовы не требуется. Счета и теги загружаются по запросу.
 
 ```python
-# Внутри открытого клиента
-details = await client.deals.get_full_details(
-    deal_id, include_contacts=True, include_payers=True, include_possible_triggers=True
-)
+details = await client.deals.get_full_details(deal_id, include_invoices=True, include_tags=True)
+if details.linked_invoices is not None:
+    for invoice in details.linked_invoices:
+        print(invoice.number, invoice.status)
 ```
+
+[Изменения версии 8.2.0](https://github.com/borzov/megaplan-sdk/releases/tag/v8.2.0)
 
 ### Переход с 0.8.0 на 8.1.0
 
@@ -59,6 +57,7 @@ details = await client.deals.get_full_details(
 ### Работа с сущностями
 - [Действия задач и проектов](#действия-задач-и-проектов)
 - [Схемы сделок и пользовательские поля](#схемы-сделок-и-пользовательские-поля)
+- [Счета и каталог](#счета-и-каталог)
 - [Версии документов](#версии-документов)
 - [Общие паттерны](#общие-паттерны-работы-с-сущностями)
 - [Задачи](#работа-с-задачами)
@@ -1229,6 +1228,8 @@ details = await client.deals.get_full_details(
     include_payers=True,
     include_offer_rows=True,
     include_possible_triggers=True,
+    include_invoices=True,
+    include_tags=True,
     comments_limit=50,                     # Лимит комментариев (опционально)
     history_limit=100                      # Лимит записей истории (опционально)
 )
@@ -1247,10 +1248,95 @@ details = await client.deals.get_full_details(
 - `payers: list[Payer] | None` — плательщики
 - `offer_rows: list[OfferRow] | None` — позиции
 - `possible_triggers: list[ProgramTrigger] | None` — доступные триггеры
+- `linked_invoices: list[Invoice] | None` — счета при `include_invoices=True`
+- `assigned_tags: list[BaseEntity] | None` — прикреплённые теги при `include_tags=True`
 
-Четыре новых флага передаются по имени, по умолчанию каждый равен `False`. Значение `None` означает, что связь не запрашивали или загрузка не удалась. Пустой список означает успешный ответ без данных. Для явной обработки ошибки 403 вызовите `await client.deals.get_offer_rows(deal_id)` и обработайте `AuthorizationError`.
+Флаги загрузки контактов, плательщиков, позиций, триггеров, счетов и тегов передаются по имени. По умолчанию каждый равен `False`. Значение `None` означает, что связь не запрашивали или загрузка не удалась. Пустой список означает успешный ответ без данных. Для явной обработки ошибки 403 вызовите `await client.deals.get_offer_rows(deal_id)` и обработайте `AuthorizationError`.
 
 > **Примечание:** Общее описание метода `get_full_details()` и примеры использования см. в разделе [Общие паттерны работы с сущностями](#общие-паттерны-работы-с-сущностями).
+
+## Счета и каталог
+
+В примерах `client` — открытый `MegaplanClient`, а `deal_id` — ID доступной сделки.
+
+### Чтение счетов сделки
+
+```python
+for invoice in await client.deals.get_invoices(deal_id):
+    card = await client.invoices.get(invoice.id)
+    print(card.number, card.status, card.sum)
+    for row in await client.invoices.get_rows(card.id):
+        print(row.name, row.quantity, row.sum, row.tax_sum)
+        if row.offer:
+            item = await client.offers.get(row.offer.id)
+            print(item.article, item.name)
+```
+
+`invoices.list()` возвращает одну страницу. Для обхода всех страниц используйте `async for invoice in client.invoices.iterate():`. Оба метода принимают `q`, словарь `filter` типа InvoiceFilter, `status_filter_id`, `period_filter_id`, `fields`, `sort_by` и `limit` от 1 до 100. Значения фильтров статуса и периода задаются на сервере. Для ручного продолжения у `list()` есть `page_after`.
+
+Карточка `Invoice` может содержать `rows`, `rows_count`, `invoice_date`, `payer`, `recipient`, `consignee`, `deal`, `invoice_template` и `possible_statuses`. Если поле отсутствует в списке, запросите карточку или строки отдельно. Для строк счёта и сделки используется один тип. Имя `InvoiceRow` указывает на `OfferRow`.
+
+Суммы `price`, `sum`, `price_without_tax`, `sum_without_tax` и `tax_sum` представлены объектами `Money`. Ставка доступна в `row.tax.rate`, тип скидки — в `row.discount.type`. Вложенные объекты могут отсутствовать. Для итогов используйте значения сервера. SDK не вычисляет налоги, скидки, курсы или округление.
+
+### Товары и услуги
+
+```python
+async for item in client.offers.iterate(q="Доставка", limit=50):
+    print(item.id, item.name, item.type, item.price)
+    if item.category:
+        category = await client.offers.get_category(item.category.id)
+        print(category.name)
+```
+
+- `offers.list()` и `offers.iterate()` принимают `q`, словарь `filter` типа OfferFilter, ссылку `warehouse`, `limit`, `fields` и `sort_by`. У `list()` есть `page_after`. Карточка доступна через `await client.offers.get(offer_id)`.
+- `get_categories(parent_id=None)` получает категории, `get_category_parents(category_id)` — предков, а `get_category_fields(category_id)` — описания полей категории.
+- `extra_fields()` возвращает описания полей товара. Для полей позиции используйте `get_row_fields()`.
+- `offers.create(offer_data)`, `offers.update(offer_id, offer_data)` и `offers.delete(offer_id)` меняют каталог. Для создания передайте `name`, `price` в формате Money и при необходимости `type` со значением `product` или `service`.
+
+### Создание счёта
+
+Сначала определите расчётные счета и шаблоны через `await client.invoices.get_real_accounts()` и `await client.invoices.get_template()`. Оба вызова возвращают списки. Метод `get_template_variables(only_for_file_name=True)` выбирает переменные для имени файла. Без аргумента он возвращает доступные переменные шаблона.
+
+Пример ниже **создаёт счёт**. Используйте ID получателя, плательщика и грузополучателя из справочника плательщиков, ID товара из каталога и согласованную дату документа. Перед отправкой проверьте цену, валюту и обязательные поля аккаунта.
+
+```python
+from datetime import date
+
+async def issue_invoice(client, deal_id, offer_id, recipient_id, payer_id, consignee_id, issued: date):
+    item = await client.offers.get(offer_id)
+    if item.price is None or item.price.value is None or not item.price.currency:
+        raise ValueError("У позиции нет цены или валюты")
+    row = {
+        "contentType": "OfferRow",
+        "offer": {"contentType": "Offer", "id": item.id},
+        "quantity": 1,
+        "price": item.price.model_dump(by_alias=True, exclude_none=True),
+    }
+    return await client.invoices.create({
+        "contentType": "Invoice",
+        "invoiceDate": {
+            "contentType": "DateOnly",
+            "year": issued.year, "month": issued.month, "day": issued.day,
+        },
+        "recipient": {"contentType": "Payer", "id": recipient_id},
+        "payer": {"contentType": "Payer", "id": payer_id},
+        "consignee": {"contentType": "Payer", "id": consignee_id},
+        "deal": {"contentType": "Deal", "id": deal_id},
+        "rows": [row],
+    })
+```
+
+Для изменений используйте `await client.invoices.update(invoice_id, {"comment": "Согласовано"})`. Для удаления — `await client.invoices.delete(invoice_id)`. В словарях передавайте имена полей API. Если после отправки POST связь оборвалась, проверьте результат на сервере до повтора.
+
+### Позиции и теги сделки
+
+- `deals.get_offer_rows(deal_id)` читает строки. `deals.set_offer_rows(deal_id, positions)` отправляет поле `positions` целиком. Включите все сохраняемые строки. Сначала проверьте поведение на тестовой сделке.
+- `deals.update_offer_row(row_id, row_data)` возвращает список из объектов `Deal` и `OfferRow` в порядке сервера. `deals.delete_offer_row(row_id)` возвращает обновлённую сделку. Для обоих методов нужен ID строки. ID товара для этого не подходит.
+- `deals.sort_offer_rows(deal_id, row_id, after_id=other_row_id)` отправляет ссылки `current` и `after`. Вторую ссылку можно опустить.
+- `deals.get_tags(deal_id)` читает прикреплённые теги. `deals.add_tag(deal_id, tag_id)` назначает существующий тег, а `deals.remove_tag(deal_id, tag_id)` снимает его только с указанной сделки.
+- **Общий справочник** меняют `deals.update_tag(tag_id, tag_data)` и `deals.delete_tag(tag_id)`. Удаление тега из справочника может затронуть другие сделки.
+
+Все эти методы вызываются через `await`. Для проверки чтения на настроенном аккаунте запустите `MEGAPLAN_LIVE_READ_830=1 pytest --no-cov tests/integration/test_sdk_830_reads.py`. Понадобятся `MEGAPLAN_URL` и токен `MEGAPLAN_ACCESS_TOKEN` или пара `MEGAPLAN_USERNAME` и `MEGAPLAN_PASSWORD`.
 
 ## Версии документов
 
