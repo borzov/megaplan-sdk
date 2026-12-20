@@ -155,3 +155,22 @@ async def test_no_retry_or_invalid_identifiers(invoices, megaplan_api):
             await invoices.delete(bad)
     with pytest.raises(ValueError):
         await invoices.list(limit=101)
+
+
+async def test_sparse_template_variable_has_no_required_id_or_name(invoices, megaplan_api):
+    megaplan_api.get(
+        "invoice/templateVariables", data=[{"contentType": "Variable", "value": "example"}]
+    )
+    (variable,) = await invoices.get_template_variables()
+    assert variable.name is None and variable.value == "example"
+
+
+async def test_uncertain_invoice_write_invalidates_related_deal(megaplan_api):
+    lookup = megaplan_api.post("bulk/getEntitiesByLinks", data=[CREATE["deal"]])
+    failure = megaplan_api.post("invoice/31", status=503)
+    async with MegaplanClient(megaplan_api.base_url, access_token="dummy") as sdk:
+        await sdk.deals.get_many([4])
+        with pytest.raises(ServerError):
+            await sdk.invoices.update(31, {"status": "paid"})
+        await sdk.deals.get_many([4])
+    assert failure.call_count == 1 and lookup.call_count == 2

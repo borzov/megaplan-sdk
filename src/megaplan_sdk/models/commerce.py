@@ -84,7 +84,7 @@ class TemplateVariable(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="allow")
     content_type: str = Field("Variable", alias="contentType")
-    name: str
+    name: str | None = None
     value: str | None = None
 
 
