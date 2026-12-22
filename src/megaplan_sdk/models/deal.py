@@ -11,7 +11,9 @@ from megaplan_sdk.models.commerce import Invoice
 from megaplan_sdk.models.commerce import OfferRow as OfferRow
 from megaplan_sdk.models.common import DateTime, MainEntityProxyMixin, Money, TimestampMixin
 from megaplan_sdk.models.contractor import Contractor
+from megaplan_sdk.models.finance import FinOperation
 from megaplan_sdk.models.payer import Payer
+from megaplan_sdk.models.stock import Consignment
 
 
 class TradeFilter(BaseModel):
@@ -91,6 +93,10 @@ class Deal(TimestampMixin):
     price: Money | None = None
     cost: Money | None = None
     debt: Money | None = None
+    payment_progress: float | None = Field(None, alias="paymentProgress")
+    consignment: Consignment | None = None
+    finance_operations: list[FinOperation] | None = Field(None, alias="financeOperations")
+    finance_operations_count: int | None = Field(None, alias="financeOperationsCount")
 
     result: str | None = None
     state_time_updated: str | DateTime | None = Field(None, alias="stateTimeUpdated")

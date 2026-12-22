@@ -17,6 +17,7 @@ from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.models.base import BaseEntity
 from megaplan_sdk.models.comment import Comment
 from megaplan_sdk.models.employee import Employee
+from megaplan_sdk.models.finance import FinOperation
 from megaplan_sdk.models.program import ExtraField
 from megaplan_sdk.models.task import Task, TaskFullDetails
 from megaplan_sdk.models.todo import Todo
@@ -24,7 +25,7 @@ from megaplan_sdk.pagination import Page
 from megaplan_sdk.registry import filter_content_type_for
 from megaplan_sdk.resources._actions import TaskAction, perform_action
 from megaplan_sdk.resources._expand import ExpandRule
-from megaplan_sdk.resources.base import BaseResource
+from megaplan_sdk.resources.base import BaseResource, positive_id
 from megaplan_sdk.resources.full_details import FullDetailsMixin, RelatedDataConfig
 
 # VALID_TASK_STATUSES is re-exported for backwards compatibility; the
@@ -1428,4 +1429,10 @@ class TasksResource(BaseResource, FullDetailsMixin):
         """Read task field definitions without interpreting IDs as write keys."""
         return await self._collection(
             self._build_path("api", "v3", "task", "extraFields"), ExtraField
+        )
+
+    async def get_fin_operations(self, task_id: int) -> builtins.list[FinOperation]:
+        """Get all financial operations linked to the task."""
+        return await self._collection(
+            f"/api/v3/task/{positive_id(task_id)}/finOperations", FinOperation
         )

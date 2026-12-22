@@ -216,6 +216,10 @@ def invalidate_after_write(cache: EntityCache | None, *paths: str) -> Iterator[N
             else:
                 if types.intersection({"ContractorCompany", "ContractorHuman", "Contractor"}):
                     types.update({"Payer", "Contractor"})
+                if types.intersection({"Warehouse", "Consignment", "ConsignmentRow"}):
+                    types.update({"Deal", "Offer", "Warehouse", "Consignment", "ConsignmentRow"})
+                if "FinOperation" in types:
+                    types.update({"Deal", "Invoice", "Task", "Project", "FinRealAccount"})
                 if types.intersection({"Invoice", "OfferRow"}):
                     types.add("Deal")
                 for content_type in types:

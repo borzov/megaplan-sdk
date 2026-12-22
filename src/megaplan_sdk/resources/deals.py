@@ -21,8 +21,10 @@ from megaplan_sdk.models.commerce import Invoice
 from megaplan_sdk.models.contractor import Contractor
 from megaplan_sdk.models.deal import Deal, DealFullDetails, OfferRow, PreparedDeal, ProgramState
 from megaplan_sdk.models.employee import Employee
+from megaplan_sdk.models.finance import FinOperation, embedded_operations
 from megaplan_sdk.models.payer import Payer
 from megaplan_sdk.models.program import ExtraField, ProgramTrigger
+from megaplan_sdk.models.stock import Consignment
 from megaplan_sdk.models.task import Task
 from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.pagination import Page
@@ -813,6 +815,8 @@ class DealsResource(BaseResource, FullDetailsMixin):
         include_possible_triggers: bool = False,
         include_invoices: bool = False,
         include_tags: bool = False,
+        include_fin_operations: bool = False,
+        include_consignment: bool = False,
     ) -> DealFullDetails:
         """Get full deal details with related entities.
 
@@ -834,6 +838,8 @@ class DealsResource(BaseResource, FullDetailsMixin):
             include_possible_triggers: Load possible triggers for this deal.
             include_invoices: Load invoices into linked_invoices.
             include_tags: Load attached tags into assigned_tags.
+            include_fin_operations: Request embedded financial operations and payment progress.
+            include_consignment: Request the consignment referenced by this deal.
 
             resolve_participants: Resolve ``auditors`` to full Employee
                 objects via one cached batch (#35). On by default —
@@ -876,6 +882,11 @@ class DealsResource(BaseResource, FullDetailsMixin):
             >>> print(details.deal.name)
             >>> print(len(details.comments))
         """
+        fields = ["commentsCount"]
+        if include_fin_operations:
+            fields.extend(["financeOperations", "paymentProgress"])
+        if include_consignment:
+            fields.append("consignment")
         details = cast(
             DealFullDetails,
             await self._get_full_details_generic(
@@ -884,7 +895,7 @@ class DealsResource(BaseResource, FullDetailsMixin):
                 full_details_class=DealFullDetails,
                 config=self._full_details_config,
                 main_entity_field="deal",
-                entity_getter_kwargs={"fields": ["commentsCount"]},
+                entity_getter_kwargs={"fields": fields},
                 include_comments=include_comments,
                 include_history=include_history,
                 include_status_history=include_status_history,
@@ -1089,3 +1100,12 @@ class DealsResource(BaseResource, FullDetailsMixin):
             body["after"] = {"contentType": "OfferRow", "id": positive_id(after_id)}
         with invalidate_after_write(self._cache, "deal"):
             await self._http.post(path, json_data=body)
+
+    async def get_fin_operations(self, deal_id: int) -> builtins.list[FinOperation] | None:
+        """Read embedded operations and reject known incomplete lists."""
+        card = await self.get(positive_id(deal_id), fields=["financeOperations"])
+        return embedded_operations(card.finance_operations, card.finance_operations_count)
+
+    async def get_consignment(self, deal_id: int) -> Consignment | None:
+        """Get the consignment reference embedded in the deal, when available."""
+        return (await self.get(positive_id(deal_id), fields=["consignment"])).consignment

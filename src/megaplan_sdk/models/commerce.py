@@ -3,7 +3,9 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 from megaplan_sdk.models.base import BaseEntity
-from megaplan_sdk.models.common import DateOnly, Money
+from megaplan_sdk.models.common import DateOnly, DateTime, Money
+from megaplan_sdk.models.finance import FinOperation
+from megaplan_sdk.models.finance import FinRealAccount as FinRealAccount
 from megaplan_sdk.models.payer import Payer
 
 
@@ -88,14 +90,6 @@ class TemplateVariable(BaseModel):
     value: str | None = None
 
 
-class FinRealAccount(BaseEntity):
-    """Settlement account available for invoicing."""
-
-    content_type: str = Field("FinRealAccount", alias="contentType")
-    currency: BaseEntity | None = None
-    account: BaseEntity | None = None
-
-
 class Invoice(BaseEntity):
     """Invoice card or sparse list entry, including server-calculated amounts."""
 
@@ -116,3 +110,6 @@ class Invoice(BaseEntity):
     rows_count: int | None = Field(None, alias="rowsCount")
     invoice_template: InvoiceTemplate | None = Field(None, alias="invoiceTemplate")
     external_id: str | None = Field(None, alias="externalId")
+    actual_payment_date: DateTime | None = Field(None, alias="actualPaymentDate")
+    finance_operations: list[FinOperation] | None = Field(None, alias="financeOperations")
+    finance_operations_count: int | None = Field(None, alias="financeOperationsCount")

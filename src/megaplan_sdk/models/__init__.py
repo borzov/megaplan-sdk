@@ -17,6 +17,7 @@ from megaplan_sdk.models.common import File, Meta, Pagination, SortField
 from megaplan_sdk.models.contact import Address, ContactInfo
 from megaplan_sdk.models.deal import Deal, OfferRow, PreparedDeal, ProgramState, TradeFilter
 from megaplan_sdk.models.doc import Doc, DocContent, DocFolder, DocVersion
+from megaplan_sdk.models.finance import DealsByProgram, FinAccount, FinOperation, FinOperationType
 from megaplan_sdk.models.group import Group
 from megaplan_sdk.models.knowledge import (
     KnowledgeArticle,
@@ -69,6 +70,10 @@ __all__ = [
     "DeficitOffer",
     "Consignment",
     "ConsignmentRow",
+    "FinOperation",
+    "FinOperationType",
+    "FinAccount",
+    "DealsByProgram",
     "Invoice",
     "InvoiceRow",
     "Tax",

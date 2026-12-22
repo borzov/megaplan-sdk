@@ -14,6 +14,7 @@ from megaplan_sdk.models.commerce import (
     InvoiceTemplate,
     TemplateVariable,
 )
+from megaplan_sdk.models.finance import FinOperation, embedded_operations
 from megaplan_sdk.resources.base import BaseResource, positive_id
 
 
@@ -109,3 +110,8 @@ class InvoicesResource(BaseResource):
         """List template variables, optionally restricted to file names."""
         params = {"onlyForFileName": only_for_file_name} if only_for_file_name is not None else None
         return await self._get_list("/api/v3/invoice/templateVariables", TemplateVariable, params)
+
+    async def get_fin_operations(self, invoice_id: int) -> builtins.list[FinOperation] | None:
+        """Read embedded operations and reject known incomplete lists."""
+        card = await self.get(positive_id(invoice_id))
+        return embedded_operations(card.finance_operations, card.finance_operations_count)

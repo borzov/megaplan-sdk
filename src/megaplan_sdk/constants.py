@@ -22,6 +22,8 @@ class ContentType:
     WAREHOUSE_TYPE = "WarehouseType"
     CONSIGNMENT = "Consignment"
     CONSIGNMENT_ROW = "ConsignmentRow"
+    FIN_OPERATION = "FinOperation"
+    FIN_REAL_ACCOUNT = "FinRealAccount"
     INVOICE = "Invoice"
     EMPLOYEE = "Employee"
     CONTRACTOR = "Contractor"

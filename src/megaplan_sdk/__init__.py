@@ -60,6 +60,7 @@ from megaplan_sdk.models.filter import (
     TradeFilter,
     UserSetting,
 )
+from megaplan_sdk.models.finance import DealsByProgram, FinAccount, FinOperation, FinOperationType
 from megaplan_sdk.models.group import Group
 from megaplan_sdk.models.history import (
     BasedOnHistory,
@@ -96,6 +97,7 @@ from megaplan_sdk.models.update import ContractorPatch, UpdateFieldChange, Updat
 from megaplan_sdk.pagination import Page
 from megaplan_sdk.resources.docs import DocsResource
 from megaplan_sdk.resources.filters import FiltersResource
+from megaplan_sdk.resources.finance import FinAccountsResource, FinOperationsResource
 from megaplan_sdk.resources.invoices import InvoicesResource
 from megaplan_sdk.resources.offers import OffersResource
 from megaplan_sdk.resources.payers import PayersResource
@@ -133,6 +135,10 @@ __all__ = [
     "DeficitOffer",
     "Consignment",
     "ConsignmentRow",
+    "FinOperation",
+    "FinOperationType",
+    "FinAccount",
+    "DealsByProgram",
     "Invoice",
     "InvoiceRow",
     "Tax",
@@ -158,6 +164,8 @@ __all__ = [
     "PayerPatch",
     "WarehousesResource",
     "ConsignmentsResource",
+    "FinOperationsResource",
+    "FinAccountsResource",
     "OffersResource",
     "InvoicesResource",
     "ProgramsResource",

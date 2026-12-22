@@ -12,6 +12,7 @@ from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.models.comment import Comment
 from megaplan_sdk.models.deal import Deal
 from megaplan_sdk.models.employee import Employee
+from megaplan_sdk.models.finance import FinOperation
 from megaplan_sdk.models.program import ExtraField
 from megaplan_sdk.models.project import Project, ProjectFullDetails
 from megaplan_sdk.models.task import Task
@@ -19,7 +20,7 @@ from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.pagination import Page
 from megaplan_sdk.resources._actions import ProjectAction, perform_action
 from megaplan_sdk.resources._expand import ExpandRule
-from megaplan_sdk.resources.base import BaseResource
+from megaplan_sdk.resources.base import BaseResource, positive_id
 from megaplan_sdk.resources.full_details import FullDetailsMixin, RelatedDataConfig
 from megaplan_sdk.types import FilterType
 
@@ -1034,4 +1035,10 @@ class ProjectsResource(BaseResource, FullDetailsMixin):
         """Read project field definitions without interpreting IDs as write keys."""
         return await self._collection(
             self._build_path("api", "v3", "project", "extraFields"), ExtraField
+        )
+
+    async def get_fin_operations(self, project_id: int) -> builtins.list[FinOperation]:
+        """Get all financial operations linked to the project."""
+        return await self._collection(
+            f"/api/v3/project/{positive_id(project_id)}/finOperations", FinOperation
         )
