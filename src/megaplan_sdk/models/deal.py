@@ -93,10 +93,10 @@ class Deal(TimestampMixin):
     price: Money | None = None
     cost: Money | None = None
     debt: Money | None = None
-    payment_progress: float | None = Field(None, alias="paymentProgress")
+    payment_progress: float | None = Field(default=None, alias="paymentProgress")
     consignment: Consignment | None = None
-    finance_operations: list[FinOperation] | None = Field(None, alias="financeOperations")
-    finance_operations_count: int | None = Field(None, alias="financeOperationsCount")
+    finance_operations: list[FinOperation] | None = Field(default=None, alias="financeOperations")
+    finance_operations_count: int | None = Field(default=None, alias="financeOperationsCount")
 
     result: str | None = None
     state_time_updated: str | DateTime | None = Field(None, alias="stateTimeUpdated")

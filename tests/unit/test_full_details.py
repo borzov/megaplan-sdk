@@ -660,7 +660,7 @@ async def test_finalize_resolves_only_fields_the_details_class_declares():
     raw_executors = [{"contentType": "Employee", "id": 9}]
 
     deal_details = DealFullDetails(
-        deal=Deal(**{"id": 1, "contentType": "Deal", "executors": raw_executors}),
+        deal=Deal.model_validate({"id": 1, "contentType": "Deal", "executors": raw_executors}),
         auditors=[{"id": 1}],
     )
 

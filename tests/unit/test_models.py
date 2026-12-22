@@ -367,7 +367,7 @@ def test_task_parses_comments_count():
 
 def test_deal_and_project_parse_comments_count():
     """#34: symmetric commentsCount on Deal and Project."""
-    deal = Deal(**{"id": 2, "contentType": "Deal", "commentsCount": 5})
+    deal = Deal.model_validate({"id": 2, "contentType": "Deal", "commentsCount": 5})
     project = Project(**{"id": 3, "contentType": "Project", "commentsCount": 7})
     assert deal.comments_count == 5
     assert project.comments_count == 7

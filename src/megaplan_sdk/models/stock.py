@@ -10,17 +10,17 @@ from megaplan_sdk.models.common import DateTime, Money
 class WarehouseType(BaseEntity):
     """Warehouse classification."""
 
-    content_type: str = Field("WarehouseType", alias="contentType")
+    content_type: str = Field(default="WarehouseType", alias="contentType")
 
 
 class Warehouse(BaseEntity):
     """Storage location or a sparse reference to one."""
 
-    content_type: str = Field("Warehouse", alias="contentType")
+    content_type: str = Field(default="Warehouse", alias="contentType")
     description: str | None = None
     type: WarehouseType | None = None
-    is_active: bool | None = Field(None, alias="isActive")
-    is_dropped: bool | None = Field(None, alias="isDropped")
+    is_active: bool | None = Field(default=None, alias="isActive")
+    is_dropped: bool | None = Field(default=None, alias="isDropped")
 
 
 class WarehouseBalance(BaseModel):
@@ -28,12 +28,12 @@ class WarehouseBalance(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="allow")
     id: int | str
-    content_type: str = Field("WarehouseBalance", alias="contentType")
+    content_type: str = Field(default="WarehouseBalance", alias="contentType")
     warehouse: Warehouse | None = None
     offer: BaseEntity | None = None
     balance: float | None = None
     available: float | None = None
-    available_now: float | None = Field(None, alias="availableNow")
+    available_now: float | None = Field(default=None, alias="availableNow")
     expected: float | None = None
     reserved: float | None = None
 
@@ -50,15 +50,15 @@ class DeficitOffer(BaseModel):
 class ConsignmentRow(BaseEntity):
     """One line in an incoming or outgoing consignment."""
 
-    content_type: str = Field("ConsignmentRow", alias="contentType")
+    content_type: str = Field(default="ConsignmentRow", alias="contentType")
     consignment: BaseEntity | None = None
     offer: BaseEntity | None = None
-    unit_name: str | None = Field(None, alias="unitName")
+    unit_name: str | None = Field(default=None, alias="unitName")
     quantity: float | None = None
     price: Money | None = None
-    price_without_tax: Money | None = Field(None, alias="priceWithoutTax")
+    price_without_tax: Money | None = Field(default=None, alias="priceWithoutTax")
     tax: Tax | None = None
-    tax_sum: Money | None = Field(None, alias="taxSum")
+    tax_sum: Money | None = Field(default=None, alias="taxSum")
     discount: Discount | None = None
     margin: Discount | None = None
     sum: Money | None = None
@@ -69,22 +69,22 @@ class Consignment(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True, extra="allow")
     id: int | None = None
-    content_type: str = Field("Consignment", alias="contentType")
+    content_type: str = Field(default="Consignment", alias="contentType")
     number: str | None = None
     type: str | None = None
     state: str | None = None
     operation: str | None = None
     description: str | None = None
-    planned_time: DateTime | None = Field(None, alias="plannedTime")
-    actual_time: DateTime | None = Field(None, alias="actualTime")
+    planned_time: DateTime | None = Field(default=None, alias="plannedTime")
+    actual_time: DateTime | None = Field(default=None, alias="actualTime")
     manager: BaseEntity | None = None
     contractor: BaseEntity | None = None
     deal: BaseEntity | None = None
     price: Money | None = None
-    tax_sum: Money | None = Field(None, alias="taxSum")
-    sum_without_tax: Money | None = Field(None, alias="sumWithoutTax")
+    tax_sum: Money | None = Field(default=None, alias="taxSum")
+    sum_without_tax: Money | None = Field(default=None, alias="sumWithoutTax")
     warehouse: Warehouse | None = None
     rows: list[ConsignmentRow] | None = None
-    rows_count: int | None = Field(None, alias="rowsCount")
-    possible_states: list[str] | None = Field(None, alias="possibleStates")
-    linked_consignment: BaseEntity | None = Field(None, alias="linkedConsignment")
+    rows_count: int | None = Field(default=None, alias="rowsCount")
+    possible_states: list[str] | None = Field(default=None, alias="possibleStates")
+    linked_consignment: BaseEntity | None = Field(default=None, alias="linkedConsignment")
