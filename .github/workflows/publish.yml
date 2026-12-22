@@ -22,7 +22,7 @@ on:
 
 jobs:
   checks:
-    uses: ./.github/workflows/tests.yml
+    uses: ./.github/workflows/checks.yml
 
   build:
     needs: checks
