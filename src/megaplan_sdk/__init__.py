@@ -82,6 +82,14 @@ from megaplan_sdk.models.participant import Participant, parse_participant, pars
 from megaplan_sdk.models.payer import Country, Payer, PayerCreate, PayerPatch
 from megaplan_sdk.models.program import ExtraField, Program, ProgramTrigger
 from megaplan_sdk.models.project import Project, ProjectFullDetails
+from megaplan_sdk.models.stock import (
+    Consignment,
+    ConsignmentRow,
+    DeficitOffer,
+    Warehouse,
+    WarehouseBalance,
+    WarehouseType,
+)
 from megaplan_sdk.models.task import Task, TaskFullDetails
 from megaplan_sdk.models.todo import Todo, TodoCategory, TodoStatus, TodoWhen
 from megaplan_sdk.models.update import ContractorPatch, UpdateFieldChange, UpdatePreview
@@ -92,6 +100,7 @@ from megaplan_sdk.resources.invoices import InvoicesResource
 from megaplan_sdk.resources.offers import OffersResource
 from megaplan_sdk.resources.payers import PayersResource
 from megaplan_sdk.resources.programs import ProgramsResource
+from megaplan_sdk.resources.stock import ConsignmentsResource, WarehousesResource
 from megaplan_sdk.resources.todos import TodosResource
 from megaplan_sdk.sync.todos import TodoChanges, TodoSync, TodoSyncState
 from megaplan_sdk.task_query import TaskQuery
@@ -118,6 +127,12 @@ __all__ = [
     "ProgramState",
     "PreparedDeal",
     "OfferRow",
+    "Warehouse",
+    "WarehouseType",
+    "WarehouseBalance",
+    "DeficitOffer",
+    "Consignment",
+    "ConsignmentRow",
     "Invoice",
     "InvoiceRow",
     "Tax",
@@ -141,6 +156,8 @@ __all__ = [
     "Payer",
     "PayerCreate",
     "PayerPatch",
+    "WarehousesResource",
+    "ConsignmentsResource",
     "OffersResource",
     "InvoicesResource",
     "ProgramsResource",

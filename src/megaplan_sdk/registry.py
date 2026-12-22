@@ -38,6 +38,10 @@ _ENTITIES: tuple[EntityInfo, ...] = (
     EntityInfo("offer", ContentType.OFFER),
     EntityInfo("offerCategory", ContentType.OFFER_CATEGORY),
     EntityInfo("offerRow", ContentType.OFFER_ROW),
+    EntityInfo("warehouse", ContentType.WAREHOUSE),
+    EntityInfo("warehouseType", ContentType.WAREHOUSE_TYPE),
+    EntityInfo("consignment", ContentType.CONSIGNMENT),
+    EntityInfo("consignmentRow", ContentType.CONSIGNMENT_ROW),
     EntityInfo("invoice", ContentType.INVOICE),
     EntityInfo("task", ContentType.TASK),
     # "todo" is a separate entity (Дела), not a task alias: it has its own

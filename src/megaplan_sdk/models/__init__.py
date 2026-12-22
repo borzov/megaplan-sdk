@@ -27,6 +27,14 @@ from megaplan_sdk.models.participant import Participant, parse_participant, pars
 from megaplan_sdk.models.payer import Country, Payer, PayerCreate, PayerPatch
 from megaplan_sdk.models.program import ExtraField, Program, ProgramTrigger
 from megaplan_sdk.models.project import Project, ProjectFilter
+from megaplan_sdk.models.stock import (
+    Consignment,
+    ConsignmentRow,
+    DeficitOffer,
+    Warehouse,
+    WarehouseBalance,
+    WarehouseType,
+)
 from megaplan_sdk.models.task import Task, TaskFilter
 from megaplan_sdk.models.todo import Todo, TodoCategory, TodoStatus, TodoWhen
 from megaplan_sdk.models.update import ContractorPatch, UpdateFieldChange, UpdatePreview
@@ -55,6 +63,12 @@ __all__ = [
     "ProjectFilter",
     "PreparedDeal",
     "OfferRow",
+    "Warehouse",
+    "WarehouseType",
+    "WarehouseBalance",
+    "DeficitOffer",
+    "Consignment",
+    "ConsignmentRow",
     "Invoice",
     "InvoiceRow",
     "Tax",

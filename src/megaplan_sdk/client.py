@@ -33,6 +33,7 @@ from megaplan_sdk.resources.offers import OffersResource
 from megaplan_sdk.resources.payers import PayersResource
 from megaplan_sdk.resources.programs import ProgramsResource
 from megaplan_sdk.resources.projects import ProjectsResource
+from megaplan_sdk.resources.stock import ConsignmentsResource, WarehousesResource
 from megaplan_sdk.resources.tasks import TasksResource
 from megaplan_sdk.resources.todos import TodosResource
 from megaplan_sdk.types import TokenRefreshCallback
@@ -147,6 +148,8 @@ class MegaplanClient:
             default_comments_limit=default_comments_limit,
             default_history_limit=default_history_limit,
         )
+        self.warehouses = WarehousesResource(self._http, cache=self._cache)
+        self.consignments = ConsignmentsResource(self._http, cache=self._cache)
         self.offers = OffersResource(self._http, cache=self._cache)
         self.invoices = InvoicesResource(self._http, cache=self._cache)
         self.programs = ProgramsResource(self._http, cache=self._cache)

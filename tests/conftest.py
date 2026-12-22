@@ -222,3 +222,12 @@ def todos(http_client: HTTPClient) -> TodosResource:
 def knowledge_base(http_client: HTTPClient) -> KnowledgeBaseResource:
     """Knowledge base resource over the mocked API."""
     return KnowledgeBaseResource(http_client)
+
+
+@pytest.fixture
+async def sdk(megaplan_api):
+    """Client using the intercepted transport for multi-resource tests."""
+    from megaplan_sdk import MegaplanClient
+
+    async with MegaplanClient(megaplan_api.base_url, access_token="dummy") as client:
+        yield client

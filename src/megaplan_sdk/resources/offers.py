@@ -8,6 +8,7 @@ from typing import Any
 
 from megaplan_sdk.models.commerce import Offer, OfferCategory
 from megaplan_sdk.models.program import ExtraField
+from megaplan_sdk.models.stock import WarehouseBalance
 from megaplan_sdk.resources.base import BaseResource, positive_id
 
 
@@ -79,6 +80,12 @@ class OffersResource(BaseResource):
     async def delete(self, offer_id: int) -> None:
         """Delete a catalogue entry."""
         await self._delete_entity("offer", positive_id(offer_id))
+
+    async def get_balances(self, offer_id: int) -> builtins.list[WarehouseBalance]:
+        """Get per-warehouse quantities, including reservations and expected arrivals."""
+        return await self._collection(
+            f"/api/v3/offer/{positive_id(offer_id)}/balances", WarehouseBalance
+        )
 
     async def get_categories(self, *, parent_id: int | None = None) -> builtins.list[OfferCategory]:
         """List categories, optionally under the specified parent."""
