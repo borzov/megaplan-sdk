@@ -1,33 +1,12 @@
 # Megaplan Python SDK
 
 [![Python versions](https://img.shields.io/pypi/pyversions/megaplan-sdk)](https://pypi.org/project/megaplan-sdk/)
-[![PyPI version](https://badge.fury.io/py/megaplan-sdk.svg)](https://pypi.org/project/megaplan-sdk/)
+[![PyPI version](https://img.shields.io/pypi/v/megaplan-sdk)](https://pypi.org/project/megaplan-sdk/)
 [![Tests](https://github.com/borzov/megaplan-sdk/actions/workflows/tests.yml/badge.svg)](https://github.com/borzov/megaplan-sdk/actions/workflows/tests.yml)
 [![Coverage](https://codecov.io/gh/borzov/megaplan-sdk/graph/badge.svg)](https://codecov.io/gh/borzov/megaplan-sdk)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/charliermarsh/ruff/main/assets/badge/v2.json)](https://github.com/charliermarsh/ruff)
 
 Профессиональная Python-библиотека для работы с API Мегаплана версии 3.
-
-### Возможности 8.4.0
-
-В разделе [Склады, накладные и финансы](#склады-накладные-и-финансы) показано, как проверить резерв товара, открыть накладную и найти платежи по сделке. Вызовы версии 8.3.0 сохраняются.
-
-```python
-for stock in await client.offers.get_balances(offer_id):
-    if stock.warehouse is not None:
-        print(stock.warehouse.id, stock.available_now, stock.reserved)
-```
-
-[Аудит API v3](https://github.com/borzov/megaplan-sdk/blob/v8.4.0/docs/api-v3-8.4.md) · [Изменения версии 8.3.0](https://github.com/borzov/megaplan-sdk/releases/tag/v8.3.0)
-
-### Переход с 0.8.0 на 8.1.0
-
-Публичные методы и именованные аргументы сохранены. Если в зависимостях указано `<1` или `~=0.8.0`, для перехода обновите ограничение версии.
-
-- После тайм-аута или ответа 5xx при создании объекта сначала проверьте, сохранил ли его сервер. SDK больше не повторяет POST с записью автоматически. Это относится также к `raw("POST", ...)`, `raw("PATCH", ...)` и пакетам `bulk()` с записью. Повторы чтения и одно повторение после обновления токена при 401 сохранены.
-- `employees.get_many()` по-прежнему пропускает недоступные карточки (403 и 404). Теперь ошибки сервера, сети, авторизации при 401 и разбора ответа прерывают вызов. Обрабатывайте их до обновления локального справочника.
-- Итератор сообщает о зацикливании до выдачи повторной полной страницы. В `get_full_details()` несовместимые лимиты и флаги вызывают `ValueError` до чтения карточки.
-- Пакет содержит `py.typed`. Статический анализатор теперь видит типы SDK и может выявить ошибки в ранее непроверяемых вызовах.
 
 ## О проекте
 
