@@ -153,3 +153,18 @@ async def test_fin_operation_invalidates_cached_deal(sdk, megaplan_api):
     await sdk.fin_operations.update(9, {"status": "closed"})
     await sdk.deals.get_many([7])
     assert cache.call_count == 2
+
+
+async def test_transfer_optional_fields_and_invalid_currency(sdk, megaplan_api):
+    fin = sdk.fin_operations
+    route = megaplan_api.post("finOperation/createTransfer", data=OP)
+    date = {"contentType": "DateTime", "value": "2026-12-22"}
+    await fin.create_transfer(1, 2, AMOUNT, date=date, operation_type_id=5)
+    body = json.loads(route.calls[0].request.content)
+    assert body["operationType"] == {"contentType": "FinOperationType", "id": 5}
+    assert body["date"] == date
+    with pytest.raises(ValueError):
+        await fin.create_transfer(1, 2, dict(AMOUNT, currency=""))
+    assert route.call_count == 1
+    with pytest.raises(ValueError):
+        await fin.search(limit=0)

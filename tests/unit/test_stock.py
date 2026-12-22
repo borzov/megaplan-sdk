@@ -137,3 +137,31 @@ async def test_row_writes_and_uncertain_move(sdk, megaplan_api):
     with pytest.raises(ServerError):
         await sdk.warehouses.move_offers(3, 4, [ROW])
     assert failure.call_count == 1
+
+
+async def test_inventory_pages_keep_offer_and_filter(sdk, megaplan_api):
+    route = megaplan_api.get("warehouse").mock(
+        side_effect=[
+            httpx.Response(200, json={"data": [WAREHOUSE]}),
+            httpx.Response(200, json={"data": []}),
+        ]
+    )
+    saved = {"contentType": "WarehouseFilter", "id": "active"}
+    assert [w.id async for w in sdk.warehouses.iterate(limit=1, offer_id=9, filter=saved)] == [3]
+    assert query(route.calls[1].request) == {
+        "limit": 1,
+        "offer": OFFER,
+        "filter": saved,
+        "pageAfter": {"contentType": "Warehouse", "id": "3"},
+    }
+    with pytest.raises(ValueError):
+        await sdk.consignments.list_rows(limit=0)
+
+
+async def test_bulk_shipment_write_clears_cached_deals(sdk, megaplan_api):
+    lookup = megaplan_api.post("bulk/getEntitiesByLinks", data=[SHIPMENT["deal"]])
+    megaplan_api.post("bulk", data=[])
+    await sdk.deals.get_many([8])
+    await sdk.bulk([{"method": "DELETE", "url": "/api/v3/consignmentRow/7"}])
+    await sdk.deals.get_many([8])
+    assert lookup.call_count == 2
