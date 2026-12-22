@@ -8,20 +8,17 @@
 
 Профессиональная Python-библиотека для работы с API Мегаплана версии 3.
 
-### Возможности 8.3.0
+### Возможности 8.4.0
 
-В SDK появились [счета и каталог](#счета-и-каталог), операции с позициями и тегами сделок. В [аудите API v3](https://github.com/borzov/megaplan-sdk/blob/v8.3.0/docs/api-v3-8.3.md) приведены результаты проверки новых маршрутов.
-
-Для перехода с 8.2.0 менять вызовы не требуется. Счета и теги загружаются по запросу.
+В разделе [Склады, накладные и финансы](#склады-накладные-и-финансы) показано, как проверить резерв товара, открыть накладную и найти платежи по сделке. Вызовы версии 8.3.0 сохраняются.
 
 ```python
-details = await client.deals.get_full_details(deal_id, include_invoices=True, include_tags=True)
-if details.linked_invoices is not None:
-    for invoice in details.linked_invoices:
-        print(invoice.number, invoice.status)
+for stock in await client.offers.get_balances(offer_id):
+    if stock.warehouse is not None:
+        print(stock.warehouse.id, stock.available_now, stock.reserved)
 ```
 
-[Изменения версии 8.2.0](https://github.com/borzov/megaplan-sdk/releases/tag/v8.2.0)
+[Аудит API v3](https://github.com/borzov/megaplan-sdk/blob/v8.4.0/docs/api-v3-8.4.md) · [Изменения версии 8.3.0](https://github.com/borzov/megaplan-sdk/releases/tag/v8.3.0)
 
 ### Переход с 0.8.0 на 8.1.0
 
@@ -57,6 +54,7 @@ if details.linked_invoices is not None:
 ### Работа с сущностями
 - [Действия задач и проектов](#действия-задач-и-проектов)
 - [Схемы сделок и пользовательские поля](#схемы-сделок-и-пользовательские-поля)
+- [Склады, накладные и финансы](#склады-накладные-и-финансы)
 - [Счета и каталог](#счета-и-каталог)
 - [Версии документов](#версии-документов)
 - [Общие паттерны](#общие-паттерны-работы-с-сущностями)
@@ -1230,6 +1228,8 @@ details = await client.deals.get_full_details(
     include_possible_triggers=True,
     include_invoices=True,
     include_tags=True,
+    include_fin_operations=True,
+    include_consignment=True,
     comments_limit=50,                     # Лимит комментариев (опционально)
     history_limit=100                      # Лимит записей истории (опционально)
 )
@@ -1254,6 +1254,58 @@ details = await client.deals.get_full_details(
 Флаги загрузки контактов, плательщиков, позиций, триггеров, счетов и тегов передаются по имени. По умолчанию каждый равен `False`. Значение `None` означает, что связь не запрашивали или загрузка не удалась. Пустой список означает успешный ответ без данных. Для явной обработки ошибки 403 вызовите `await client.deals.get_offer_rows(deal_id)` и обработайте `AuthorizationError`.
 
 > **Примечание:** Общее описание метода `get_full_details()` и примеры использования см. в разделе [Общие паттерны работы с сущностями](#общие-паттерны-работы-с-сущностями).
+
+## Склады, накладные и финансы
+
+### Остатки и перемещения
+
+`client.warehouses.list()` возвращает страницу, `iterate()` обходит все страницы. Можно передать строку поиска `q`, фильтр `filter`, товар `offer_id` и набор полей `fields`. Для карточки склада используйте `get(warehouse_id)`, для типов и дополнительных полей — `get_types()`, `get_type(type_id)` и `extra_fields()`.
+
+```python
+async for warehouse in client.warehouses.iterate(offer_id=offer_id):
+    print(warehouse.id, warehouse.name)
+
+balances = await client.offers.get_balances(offer_id)
+for item in balances:
+    print(item.balance, item.available, item.available_now, item.expected, item.reserved)
+```
+
+Это значения Мегаплана. Отсутствующий показатель равен `None`. Повторно вычитать резерв из доступного количества не нужно.
+
+`warehouses.create(data, creation_id=...)`, `update(warehouse_id, data)` и `delete(warehouse_id)` изменяют справочник. `get_deficit_offers()` рассчитывает дефицит. `move_offers(from_id, to_id, rows)` перемещает позиции между разными складами и возвращает накладную.
+
+### Приходные и расходные накладные
+
+```python
+document = await client.consignments.get(consignment_id)
+print(document.type, document.state)
+for row in await client.consignments.get_rows(consignment_id):
+    print(row.offer, row.quantity, row.price)
+```
+
+У `client.consignments` есть `list()` и `iterate()`. Метод `prepare()` запрашивает черновик, у которого может ещё не быть ID. Для сохранения и удаления служат `create(data, creation_id=...)`, `update(consignment_id, data)` и `delete(consignment_id)`. Для работы с отдельными строками доступны `list_rows()`, `get_row(row_id)`, `create_row(data, creation_id=...)`, `update_row(row_id, data)` и `delete_row(row_id)`.
+
+**Перед созданием склада, накладной или строки** уточните значение `creation_id` на тестовом аккаунте. RAML требует идентификатор в пути и не задаёт универсального значения для создания. SDK требует передать его явно. Для обновления используйте ID существующей записи.
+
+### Платежи и расчётные счета
+
+```python
+accounts = await client.fin_accounts.list()
+matches = await client.fin_operations.search(q="оплата")
+operations = await client.deals.get_fin_operations(deal_id)
+if operations is not None:
+    for operation in operations:
+        print(operation.id, operation.income_sum, operation.expense_sum)
+```
+
+`fin_accounts.list()` использует справочник `invoice/realAccounts`. Отдельного запроса денежных остатков в проверенной RAML нет. Поиск возвращает ссылки `BaseEntity`. Передавайте непустой `q`, поскольку без него сервер может вернуть HTTP 500. Полная карточка доступна через `fin_operations.get(operation_id)`, типы — через `get_types()`.
+
+- `client.fin_operations.create(data)` и `update(operation_id, data)` принимают поля API. Для перевода используйте `create_transfer(from_account_id, to_account_id, amount)`. Источник передаётся как `debitAccount`, получатель как `creditAccount`. Счета должны различаться. Пример `amount` — `{"value": 500, "currency": "RUB"}`. Дополнительно можно указать `date`, `operation_type_id` и `description`.
+- `link_with(operation_id, content_type, entity_id)` добавляет связь, `unlink_with()` с теми же аргументами снимает её. `get_linked_deals_by_program(operation_id)` возвращает количество связанных сделок по программам.
+- `tasks.get_fin_operations(task_id)` и `projects.get_fin_operations(project_id)` обходят страницы. `deals.get_fin_operations(deal_id)` и `invoices.get_fin_operations(invoice_id)` читают данные карточки. Если поле отсутствует, возможен `None`. Пустому списку соответствует `[]`. Если сервер сообщил больше операций, чем прислал, методы карточек вызывают `MegaplanError`.
+- `deals.get_consignment(deal_id)` возвращает одну ссылку на накладную или `None`. В `deals.get_full_details()` флаги `include_fin_operations` и `include_consignment` добавляют поля к запросу сделки. Читайте `details.deal.finance_operations`, `details.deal.payment_progress` и `details.deal.consignment`. В карточке счёта доступна дата фактической оплаты `actual_payment_date`.
+
+При обрыве связи во время перевода или перемещения проверьте результат в Мегаплане перед повторной отправкой. Сервер мог уже выполнить операцию.
 
 ## Счета и каталог
 
