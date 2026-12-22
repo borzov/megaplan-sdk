@@ -81,6 +81,8 @@ docs/*
 !docs/api-v3-8.2.csv
 !docs/api-v3-8.3.md
 !docs/api-v3-8.3.csv
+!docs/api-v3-8.4.md
+!docs/api-v3-8.4.csv
 
 # Local worktrees
 .worktrees/
