@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
 from pydantic import BaseModel
+from pydantic import ValidationError as PydanticValidationError
 
 from megaplan_sdk.models.base import BaseEntity
 from megaplan_sdk.models.common import DateInterval, DateOnly, DateTime, File, Money
@@ -232,13 +233,20 @@ def serialize_extra_field_value(field: ExtraField, value: Any) -> Any:
         if field.is_multi_value:
             if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
                 raise ValueError(f"Field '{field.wire_name}' expects a list of strings")
+            if field.is_required is True and len(value) == 0:
+                raise ValueError(f"Field '{field.wire_name}' is required and cannot be cleared")
             return [_validate_string(field, item) for item in value]
-        return _validate_string(field, value)
+        validated = _validate_string(field, value)
+        if field.is_required is True and validated == "":
+            raise ValueError(f"Field '{field.wire_name}' is required and cannot be cleared")
+        return validated
 
     if ct == "EnumField":
         if field.is_multi_value:
             if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
                 raise ValueError(f"Field '{field.wire_name}' expects a list of enum strings")
+            if field.is_required is True and len(value) == 0:
+                raise ValueError(f"Field '{field.wire_name}' is required and cannot be cleared")
             return [_validate_enum_item(field, item) for item in value]
         if value == "":
             if field.is_required is True:
@@ -279,6 +287,8 @@ def serialize_extra_field_value(field: ExtraField, value: Any) -> Any:
         if field.is_multi_value:
             if not isinstance(value, Sequence) or isinstance(value, (str, bytes, Mapping)):
                 raise ValueError(f"Field '{field.wire_name}' expects a list of entity references")
+            if field.is_required is True and len(value) == 0:
+                raise ValueError(f"Field '{field.wire_name}' is required and cannot be cleared")
             return [_serialize_ref_item(field, item) for item in value]
         return _serialize_ref_item(field, value)
 
@@ -308,7 +318,10 @@ def _parse_ref_item(item: Any) -> Any:
     if ct == "File":
         return File.model_validate(item)
     if ct and "id" in item:
-        return BaseEntity.model_validate(item)
+        try:
+            return BaseEntity.model_validate(item)
+        except PydanticValidationError:
+            return dict(item)
     return dict(item)
 
 

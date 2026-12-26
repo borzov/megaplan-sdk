@@ -72,7 +72,7 @@ class ExtraFieldsResource(BaseResource):
         """Delete a field definition via ``DELETE /extraFields/{id}``."""
         fid = positive_id(field_id)
         with invalidate_after_write(self._cache, "extraFields"):
-            await self._http.delete(f"/api/v3/extraFields/{fid}")
+            await self._http.delete(f"/api/v3/extraFields/{fid}", retry_on_error=False)
 
     async def create_for_entity(
         self,
@@ -99,7 +99,7 @@ class ExtraFieldsResource(BaseResource):
         fid = positive_id(field_id)
         path = f"/api/v3/{segment}/extraFields/{fid}"
         with invalidate_after_write(self._cache, path):
-            response = await self._http.delete(path)
+            response = await self._http.delete(path, retry_on_error=False)
         return ExtraField.model_validate(response["data"])
 
     async def list_calculated(
@@ -145,4 +145,4 @@ class ExtraFieldsResource(BaseResource):
         fid = positive_id(field_id)
         path = f"/api/v3/calculatedField/{fid}"
         with invalidate_after_write(self._cache, path):
-            await self._http.delete(path)
+            await self._http.delete(path, retry_on_error=False)

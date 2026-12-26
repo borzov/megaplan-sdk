@@ -154,3 +154,26 @@ async def test_calculated_fields_crud(sdk, megaplan_api):
     await sdk.extra_fields.delete_calculated(7)
     assert del_route.call_count == 1
     assert sdk._cache.get("Task", 10) is None
+
+
+async def test_delete_methods_do_not_retry_on_500(sdk, megaplan_api):
+    r1 = megaplan_api.router.delete(f"{megaplan_api.base_url}/api/v3/extraFields/901").mock(
+        return_value=httpx.Response(500, json={"meta": {"status": 500, "errors": []}})
+    )
+    with pytest.raises(ServerError):
+        await sdk.extra_fields.delete(901)
+    assert r1.call_count == 1
+
+    r2 = megaplan_api.router.delete(f"{megaplan_api.base_url}/api/v3/task/extraFields/902").mock(
+        return_value=httpx.Response(500, json={"meta": {"status": 500, "errors": []}})
+    )
+    with pytest.raises(ServerError):
+        await sdk.extra_fields.delete_for_entity("task", 902)
+    assert r2.call_count == 1
+
+    r3 = megaplan_api.router.delete(f"{megaplan_api.base_url}/api/v3/calculatedField/903").mock(
+        return_value=httpx.Response(500, json={"meta": {"status": 500, "errors": []}})
+    )
+    with pytest.raises(ServerError):
+        await sdk.extra_fields.delete_calculated(903)
+    assert r3.call_count == 1

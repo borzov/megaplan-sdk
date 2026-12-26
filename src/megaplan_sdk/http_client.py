@@ -449,6 +449,8 @@ class HTTPClient:
         path: str,
         params: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
+        *,
+        retry_on_error: bool = True,
     ) -> dict[str, Any]:
         """Make DELETE request.
 
@@ -456,12 +458,18 @@ class HTTPClient:
             path: API path.
             params: Query parameters.
             headers: Additional headers.
+            retry_on_error: Retry on network/5xx/429 errors (disable for
+                non-idempotent or reviewed mutations).
 
         Returns:
             Response JSON as dictionary.
         """
         return await self._request(
-            "DELETE", path, params=params, headers=headers, retry_on_error=True
+            "DELETE",
+            path,
+            params=params,
+            headers=headers,
+            retry_on_error=retry_on_error,
         )
 
     async def open(self) -> None:

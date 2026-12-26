@@ -1097,7 +1097,7 @@ class DealsResource(_ExtraFieldValuesMixin, BaseResource, FullDetailsMixin):
         segment = self._validate_extra_field_name(extra_field_name)
         path = f"/api/v3/deal/{did}/{segment}/{eid}"
         with invalidate_after_write(self._cache, "deal"):
-            response = await self._http.delete(path)
+            response = await self._http.delete(path, retry_on_error=False)
         return Deal.model_validate(response["data"])
 
     async def get_contacts(self, deal_id: int) -> builtins.list[Contractor]:

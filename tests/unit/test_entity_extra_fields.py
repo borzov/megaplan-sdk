@@ -412,3 +412,21 @@ async def test_set_extra_fields_validate_false_passes_raw_payload(sdk, megaplan_
     post = megaplan_api.post("task/99", data={"id": 99, "contentType": "Task"})
     await sdk.tasks.set_extra_fields(99, {"CustomRaw": 123, "ClearMe": CLEAR}, validate=False)
     assert json.loads(post.calls[0].request.content) == {"CustomRaw": 123, "ClearMe": None}
+
+
+async def test_deals_remove_extra_field_employee_does_not_retry_on_500(sdk, megaplan_api):
+    fail_del = megaplan_api.router.delete(
+        f"{megaplan_api.base_url}/api/v3/deal/12/Category1CustomFieldEmp/5"
+    ).mock(return_value=httpx.Response(500, json={"meta": {"status": 500, "errors": []}}))
+    with pytest.raises(ServerError):
+        await sdk.deals.remove_extra_field_employee(12, "Category1CustomFieldEmp", 5)
+    assert fail_del.call_count == 1
+
+
+async def test_contractors_get_extra_fields_rejects_unknown_subtype(sdk, megaplan_api):
+    megaplan_api.get(
+        "contractor/55",
+        data={"id": 55, "contentType": "Contractor", "name": "Abstract"},
+    )
+    with pytest.raises(ValueError, match="ContractorCompany|ContractorHuman|subtype"):
+        await sdk.contractors.get_extra_fields(55)

@@ -441,3 +441,38 @@ def test_extract_extra_fields_typed_and_raw():
     # Works for Task as well when a field is absent on the card
     task = Task.model_validate({"id": 1})
     assert extract_extra_fields(task, schema) == {}
+
+
+def test_required_fields_reject_empty_string_and_empty_list():
+    req_str = _field("StringField", isRequired=True)
+    with pytest.raises(ValueError, match="required"):
+        serialize_extra_field_value(req_str, "")
+
+    req_multi_str = _field("StringField", isMultiple=True, isRequired=True)
+    with pytest.raises(ValueError, match="required"):
+        serialize_extra_field_value(req_multi_str, [])
+
+    req_multi_enum = _field("EnumField", enumValues=["A"], isMultiple=True, isRequired=True)
+    with pytest.raises(ValueError, match="required"):
+        serialize_extra_field_value(req_multi_enum, [])
+
+    req_files = _field("RefLinkField", isMultiple=True, refContentType=["File"], isRequired=True)
+    with pytest.raises(ValueError, match="required"):
+        serialize_extra_field_value(req_files, [])
+
+    req_refset = _field("RefSetField", refContentType=["Employee"], isRequired=True)
+    with pytest.raises(ValueError, match="required"):
+        serialize_extra_field_value(req_refset, [])
+
+
+def test_parse_ref_item_handles_non_numeric_string_ids():
+    country_ref = _field("RefLinkField", refContentType=["Country"])
+    raw_country = {"contentType": "Country", "id": "RU", "name": "Russia"}
+    assert parse_extra_field_value(country_ref, raw_country) == raw_country
+
+    multi_ref = _field("RefSetField", refContentType=["Country", "Employee"])
+    parsed = parse_extra_field_value(
+        multi_ref, [raw_country, {"contentType": "Employee", "id": "42", "name": "Ann"}]
+    )
+    assert parsed[0] == raw_country
+    assert isinstance(parsed[1], BaseEntity) and parsed[1].id == 42

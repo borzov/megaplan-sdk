@@ -866,6 +866,11 @@ class ContractorsResource(_ExtraFieldValuesMixin, BaseResource):
         cid = positive_id(contractor_id)
         if content_type is None:
             card = await self.get(cid)
+            if card.content_type not in _SUBTYPE_SEGMENTS:
+                raise ValueError(
+                    f"Cannot determine contractor subtype for contentType={card.content_type!r}; "
+                    "expected ContractorCompany or ContractorHuman"
+                )
             resolved_ct: Literal["ContractorCompany", "ContractorHuman"] = (
                 "ContractorCompany"
                 if card.content_type == "ContractorCompany"
