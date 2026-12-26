@@ -113,6 +113,24 @@ class DateOnly(BaseModel):
         except ValueError:
             return None
 
+    @classmethod
+    def from_date(cls, value: datetime.date) -> "DateOnly":
+        """Build a wire-accurate DateOnly (0-based month: 0=Jan .. 11=Dec)."""
+        if isinstance(value, datetime.datetime) or not isinstance(value, datetime.date):
+            raise TypeError("Expected a datetime.date instance, not datetime.datetime")
+        return cls(year=value.year, month=value.month - 1, day=value.day)
+
+    def to_calendar_date(self) -> "datetime.date | None":
+        """Decode Megaplan's 0-based wire month (0..11) to ``datetime.date``."""
+        if self.year is None or self.month is None or self.day is None:
+            return None
+        if not 0 <= self.month <= 11:
+            return None
+        try:
+            return datetime.date(self.year, self.month + 1, self.day)
+        except ValueError:
+            return None
+
 
 class DateTime(BaseModel):
     """DateTime model for date/time fields.

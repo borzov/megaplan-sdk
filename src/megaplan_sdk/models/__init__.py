@@ -26,7 +26,13 @@ from megaplan_sdk.models.knowledge import (
 )
 from megaplan_sdk.models.participant import Participant, parse_participant, parse_participants
 from megaplan_sdk.models.payer import Country, Payer, PayerCreate, PayerPatch
-from megaplan_sdk.models.program import ExtraField, Program, ProgramTrigger
+from megaplan_sdk.models.program import (
+    CalculatedField,
+    ExtraField,
+    FieldSetting,
+    Program,
+    ProgramTrigger,
+)
 from megaplan_sdk.models.project import Project, ProjectFilter
 from megaplan_sdk.models.stock import (
     Consignment,
@@ -46,6 +52,8 @@ __all__ = [
     "Program",
     "ProgramTrigger",
     "ExtraField",
+    "FieldSetting",
+    "CalculatedField",
     "Payer",
     "PayerCreate",
     "PayerPatch",

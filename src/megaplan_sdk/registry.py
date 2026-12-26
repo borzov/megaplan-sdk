@@ -63,6 +63,8 @@ _ENTITIES: tuple[EntityInfo, ...] = (
     EntityInfo("group", ContentType.GROUP),
     EntityInfo("knowledgeBase", ContentType.KNOWLEDGE_BASE),
     EntityInfo("knowledgeArticle", ContentType.KNOWLEDGE_ARTICLE),
+    EntityInfo("extraFields", ContentType.EXTRA_FIELD),
+    EntityInfo("calculatedField", ContentType.CALCULATED_FIELD),
 )
 
 ENTITY_REGISTRY: dict[str, EntityInfo] = {

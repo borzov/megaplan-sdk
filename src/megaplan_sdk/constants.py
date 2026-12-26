@@ -36,6 +36,8 @@ class ContentType:
     KNOWLEDGE_BASE = "KnowledgeBase"
     KNOWLEDGE_ARTICLE = "KnowledgeArticle"
     NOTIFICATION = "Notification"
+    EXTRA_FIELD = "ExtraField"
+    CALCULATED_FIELD = "CalculatedField"
 
     # Value types (not entities) that the API also tags with contentType
     DATE_TIME = "DateTime"

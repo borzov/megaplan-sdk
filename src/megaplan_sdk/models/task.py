@@ -52,6 +52,16 @@ class Task(TimestampMixin):
     actual_start: str | DateTime | None = Field(alias="actualStart", default=None)
     last_view: str | DateTime | None = Field(alias="lastView", default=None)
     comments_count: int | None = Field(alias="commentsCount", default=None)
+    editable_fields: list[str] | None = Field(default=None, alias="editableFields")
+    responsible_can_edit_ext_fields: bool | None = Field(
+        default=None, alias="responsibleCanEditExtFields"
+    )
+    executors_can_edit_ext_fields: bool | None = Field(
+        default=None, alias="executorsCanEditExtFields"
+    )
+    auditors_can_edit_ext_fields: bool | None = Field(
+        default=None, alias="auditorsCanEditExtFields"
+    )
 
     model_config = ConfigDict(populate_by_name=True, extra="allow")
 

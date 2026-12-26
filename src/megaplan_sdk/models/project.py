@@ -44,6 +44,16 @@ class Project(TimestampMixin):
     attaches: list[BaseEntity] | None = None
     todos: list[BaseEntity] | None = None
     comments_count: int | None = Field(alias="commentsCount", default=None)
+    editable_fields: list[str] | None = Field(default=None, alias="editableFields")
+    responsible_can_edit_ext_fields: bool | None = Field(
+        default=None, alias="responsibleCanEditExtFields"
+    )
+    executors_can_edit_ext_fields: bool | None = Field(
+        default=None, alias="executorsCanEditExtFields"
+    )
+    auditors_can_edit_ext_fields: bool | None = Field(
+        default=None, alias="auditorsCanEditExtFields"
+    )
 
     model_config = ConfigDict(populate_by_name=True, extra="allow")
 

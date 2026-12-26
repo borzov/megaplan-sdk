@@ -104,6 +104,8 @@ class Deal(TimestampMixin):
     tags: list[BaseEntity] | None = None
     attaches: list[BaseEntity] | None = None
     comments_count: int | None = Field(alias="commentsCount", default=None)
+    editable_fields: list[str] | None = Field(default=None, alias="editableFields")
+    visible_fields: list[str] | None = Field(default=None, alias="visibleFields")
 
     model_config = ConfigDict(populate_by_name=True, extra="allow")
 
