@@ -48,18 +48,18 @@ class EntityCache:
             max_size: Maximum cache size (default: 1000 entities).
             ttl: Time-to-live in seconds (default: 300 = 5 minutes).
         """
-        self._cache: OrderedDict[tuple[str, int | None], CacheEntry] = OrderedDict()
+        self._cache: OrderedDict[tuple[str, int | str | None], CacheEntry] = OrderedDict()
         self._invalidation_version = 0
         self._max_size = max_size
         self._ttl = ttl
-        self._type_keys: dict[str, set[tuple[str, int | None]]] = defaultdict(set)
+        self._type_keys: dict[str, set[tuple[str, int | str | None]]] = defaultdict(set)
 
     @property
     def invalidation_version(self) -> int:
         """Generation for detecting clears while an async collection load is in progress."""
         return self._invalidation_version
 
-    def get(self, content_type: str, entity_id: int | None) -> Any | None:
+    def get(self, content_type: str, entity_id: int | str | None) -> Any | None:
         """Get entity from cache if not expired.
 
         Args:
@@ -91,7 +91,7 @@ class EntityCache:
         self._cache.move_to_end(key)
         return entry.data
 
-    def set(self, content_type: str, entity_id: int | None, data: Any) -> None:
+    def set(self, content_type: str, entity_id: int | str | None, data: Any) -> None:
         """Add entity to cache with expiration.
 
         Args:
@@ -222,5 +222,7 @@ def invalidate_after_write(cache: EntityCache | None, *paths: str) -> Iterator[N
                     types.update({"Deal", "Invoice", "Task", "Project", "FinRealAccount"})
                 if types.intersection({"Invoice", "OfferRow"}):
                     types.add("Deal")
+                if "CalculatedField" in types:
+                    types.update({"Task", "Project"})
                 for content_type in types:
                     cache.clear_type(content_type)
