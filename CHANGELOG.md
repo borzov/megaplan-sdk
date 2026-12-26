@@ -7,6 +7,27 @@
 
 ## [Unreleased]
 
+## [8.5.0] — 2026-12-26
+
+### Добавлено
+
+- У ресурсов `tasks`, `projects`, `deals`, `contractors`, `employees`, `payers`, `offers` и `warehouses` появились методы `get_extra_fields()`, `set_extra_fields()` и `clear_extra_fields()`. Поддерживаются все 15 типов пользовательских полей RAML, валидация типов/границ/перечислений/ссылок до отправки запроса, очистка через `CLEAR` или `None` с защитой обязательных полей и адресация по однозначному `hr_name` (`by_hr_name=True`).
+- Для сделок `deals.get_extra_fields()` и `deals.set_extra_fields()` автоматически загружают поля схемы программы (`program/{id}/fields`) и проверяют `editableFields`; для добавления и удаления сотрудника в расширенном поле сделки добавлены `deals.add_extra_field_employee()` и `deals.remove_extra_field_employee()`.
+- Новый ресурс `client.extra_fields` поддерживает чтение, создание, изменение и удаление описаний полей (`/extraFields`, `/{entity}/extraFields/{id}` для 8 сущностей), а также работу с вычисляемыми полями (`/calculatedField`).
+- Добавлены методы `get_deals_extra_fields()` у `tasks`, `projects`, `todos` и `contractors` (общий маршрут и подтипы `ContractorCompany`/`ContractorHuman`).
+- Добавлены модели `FieldSetting`, `CalculatedField`, класс `ExtraFieldSchema`, маркер `CLEAR`, а также хелперы `DateOnly.from_date()` и `DateOnly.to_calendar_date()` для работы с 0-based нумерацией месяцев (`0..11`) в API Мегаплана.
+
+### Изменено
+
+- Модель `ExtraField` расширена всеми атрибутами 15 RAML-типов полей (`is_system`, `ref_content_type`, `new_values_allowed`, `max_length`, `min_value`, `max_value`, `default_value` и др.) и свойствами `wire_name`, `is_custom`, `is_multi_value`. На `Deal`, `Task` и `Project` добавлены опциональные поля `editable_fields`, `visible_fields` и флаги `*_can_edit_ext_fields`.
+- `EntityCache` кэширует загруженные схемы полей и сбрасывает их вместе с затронутыми сущностями после записи, в том числе при вызовах через `raw()` и `bulk()`. Запись пользовательских полей и метаданных выполняется без автоматических повторов при транспортных ошибках и 5xx.
+- В [матрицу API v3](https://github.com/borzov/megaplan-sdk/blob/v8.5.0/docs/api-v3-8.5.md) добавлены 32 маршрута. Всего с SDK сопоставлено 380 из 1 634 операций RAML (23,3%).
+
+### Совместимость и ограничения
+
+- Сохранены все публичные импорты и сигнатуры 8.4.0, включая прежнее свойство `DateOnly.date` и возвращаемый тип `payers.extra_fields() -> list[dict[str, Any]]`.
+- На рабочем аккаунте проверены чтение значений `get_extra_fields()`, `client.extra_fields.get()`, `list_calculated()` и `*/deals/extraFields` (6 из 9 новых GET-маршрутов). Все операции записи и удаления (12 POST и 11 DELETE) проверены на тестовом транспорте (`respx`). Подробности поведения сервера зафиксированы в [docs/server-limitations.md](docs/server-limitations.md).
+
 ## [8.4.0] — 2026-12-22
 
 ### Добавлено

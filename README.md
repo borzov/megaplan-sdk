@@ -1018,7 +1018,41 @@ async for program in client.programs.iterate(with_possible_actions=["can_create"
 
 Для задач, проектов, сделок и сотрудников вызовите `await client.tasks.extra_fields()`, `await client.projects.extra_fields()`, `await client.deals.extra_fields()` или `await client.employees.extra_fields()`. Для контрагентов укажите `await client.contractors.extra_fields("ContractorCompany")` или тип `"ContractorHuman"`.
 
-Методы возвращают список `ExtraField`. Поле `id` может быть строкой, `name` содержит системное имя, `hr_name` — подпись. Для построения формы используйте `is_required`, `is_multiple`, `enum_values` и `settings`. Эти методы только читают описания полей.
+Методы возвращают список `ExtraField`. Поле `id` может быть строкой, `name` содержит системное имя, `hr_name` — подпись. Для построения формы используйте `is_required`, `is_multiple`, `is_system`, `enum_values`, `new_values_allowed`, `ref_content_type`, `max_length`, `min_value`, `max_value` и типизированные `settings` (`FieldSetting`).
+
+### Чтение, валидация, запись и очистка значений
+
+У ресурсов `tasks`, `projects`, `deals`, `contractors`, `employees`, `payers`, `offers` и `warehouses` доступны методы `get_extra_fields()`, `set_extra_fields()` и `clear_extra_fields()`. Перед отправкой `POST` SDK проверяет имена полей, права `editableFields` (для сделок), типы значений (все 15 RAML-типов, включая 0-based `DateOnly`, `DateTime`, `DateInterval`, `Money`, `Enum`, `RefLink`/`RefFileList`, `RefSet`), границы чисел и обязательность при очистке. Запись выполняется без автоматических повторов и сбрасывает затронутый кэш.
+
+```python
+from datetime import date
+from megaplan_sdk import CLEAR, Money
+
+# Прочитать типизированные значения пользовательских полей сделки (схема программы подтягивается сама)
+values = await client.deals.get_extra_fields(deal_id=10)
+
+# Обновить и очистить поля в одном вызове (можно указывать program_id, чтобы не делать лишний GET)
+await client.deals.set_extra_fields(
+    deal_id=10,
+    values={
+        "Category1000061CustomFieldDogovor": date(2026, 12, 31),  # кодируется в DateOnly с month=11
+        "Category1000061CustomFieldBudget": Money(value=150000, currency="RUB"),
+        "Category1000061CustomFieldNote": CLEAR,
+    },
+    program_id=14,
+)
+
+# Очистить выбранные поля (или обращаться по однозначному hr_name через by_hr_name=True)
+await client.tasks.clear_extra_fields(task_id=42, field_names=["Category130CustomFieldPrioritet"])
+
+# Добавить/удалить сотрудника в расширенном поле сделки
+await client.deals.add_extra_field_employee(10, "Category1000075CustomFieldRazborLidov", employee_id=5)
+await client.deals.remove_extra_field_employee(10, "Category1000075CustomFieldRazborLidov", employee_id=5)
+
+# Управление описаниями полей и вычисляемыми полями
+field = await client.extra_fields.get(1000703)
+calc_fields = await client.extra_fields.list_calculated()
+```
 
 ## Работа со сделками
 
