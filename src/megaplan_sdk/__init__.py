@@ -14,6 +14,7 @@ from megaplan_sdk.exceptions import (
     UpdateConflictError,
     ValidationError,
 )
+from megaplan_sdk.extra_fields import CLEAR, ExtraFieldSchema
 from megaplan_sdk.filter_builder import (
     FilterBuilder,
     ProjectFilterBuilder,
@@ -81,7 +82,13 @@ from megaplan_sdk.models.notification import (
 )
 from megaplan_sdk.models.participant import Participant, parse_participant, parse_participants
 from megaplan_sdk.models.payer import Country, Payer, PayerCreate, PayerPatch
-from megaplan_sdk.models.program import ExtraField, Program, ProgramTrigger
+from megaplan_sdk.models.program import (
+    CalculatedField,
+    ExtraField,
+    FieldSetting,
+    Program,
+    ProgramTrigger,
+)
 from megaplan_sdk.models.project import Project, ProjectFullDetails
 from megaplan_sdk.models.stock import (
     Consignment,
@@ -96,6 +103,7 @@ from megaplan_sdk.models.todo import Todo, TodoCategory, TodoStatus, TodoWhen
 from megaplan_sdk.models.update import ContractorPatch, UpdateFieldChange, UpdatePreview
 from megaplan_sdk.pagination import Page
 from megaplan_sdk.resources.docs import DocsResource
+from megaplan_sdk.resources.extra_fields import ExtraFieldsResource
 from megaplan_sdk.resources.filters import FiltersResource
 from megaplan_sdk.resources.finance import FinAccountsResource, FinOperationsResource
 from megaplan_sdk.resources.invoices import InvoicesResource
@@ -159,6 +167,10 @@ __all__ = [
     "Program",
     "ProgramTrigger",
     "ExtraField",
+    "FieldSetting",
+    "CalculatedField",
+    "ExtraFieldSchema",
+    "CLEAR",
     "Payer",
     "PayerCreate",
     "PayerPatch",
@@ -169,6 +181,7 @@ __all__ = [
     "OffersResource",
     "InvoicesResource",
     "ProgramsResource",
+    "ExtraFieldsResource",
     "PayersResource",
     "ContactInfo",
     "Address",

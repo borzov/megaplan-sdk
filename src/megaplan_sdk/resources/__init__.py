@@ -8,6 +8,7 @@ from megaplan_sdk.resources.deals import DealsResource
 from megaplan_sdk.resources.departments import DepartmentsResource
 from megaplan_sdk.resources.docs import DocsResource
 from megaplan_sdk.resources.employees import EmployeesResource
+from megaplan_sdk.resources.extra_fields import ExtraFieldsResource
 from megaplan_sdk.resources.filters import FiltersResource
 from megaplan_sdk.resources.finance import FinAccountsResource, FinOperationsResource
 from megaplan_sdk.resources.invoices import InvoicesResource
@@ -33,6 +34,7 @@ __all__ = [
     "OffersResource",
     "InvoicesResource",
     "ProgramsResource",
+    "ExtraFieldsResource",
     "PayersResource",
     "EmployeesResource",
     "DepartmentsResource",

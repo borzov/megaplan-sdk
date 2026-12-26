@@ -1,11 +1,19 @@
 """Static checks against an installed wheel, including dynamically bound ID keywords."""
 
-from typing import assert_type
+from typing import Any, assert_type
 
 from megaplan_sdk import (
+    CLEAR,
+    CalculatedField,
     Consignment,
+    Contractor,
+    DateOnly,
+    Deal,
     DocVersion,
+    Employee,
     ExtraField,
+    ExtraFieldSchema,
+    FieldSetting,
     FinOperation,
     FinRealAccount,
     Invoice,
@@ -14,6 +22,7 @@ from megaplan_sdk import (
     Offer,
     OfferCategory,
     OfferRow,
+    Payer,
     Program,
     Project,
     Warehouse,
@@ -46,6 +55,24 @@ async def check_public_api(client: MegaplanClient) -> None:
     assert_type(await client.invoices.get_fin_operations(1), list[FinOperation] | None)
     assert_type(await client.deals.get_consignment(1), Consignment | None)
     assert_type(await client.tasks.get_fin_operations(1), list[FinOperation])
+    assert_type(await client.extra_fields.get(1), ExtraField)
+    assert_type(await client.extra_fields.list_calculated(), list[CalculatedField])
+    assert_type(await client.tasks.get_extra_fields(1), dict[str, Any])
+    assert_type(await client.tasks.set_extra_fields(1, {"k": CLEAR}), Task)
+    assert_type(await client.tasks.clear_extra_fields(1, ["k"]), Task)
+    assert_type(await client.deals.set_extra_fields(1, {"k": "v"}, program_id=14), Deal)
+    assert_type(await client.deals.add_extra_field_employee(1, "f", 2), Deal)
+    assert_type(await client.deals.remove_extra_field_employee(1, "f", 2), Deal)
+    assert_type(await client.contractors.set_extra_fields(1, {"k": "v"}), Contractor)
+    assert_type(await client.employees.set_extra_fields(1, {"k": "v"}), Employee)
+    assert_type(await client.payers.set_extra_fields(1, {"k": "v"}), Payer)
+    assert_type(await client.offers.set_extra_fields(1, {"k": "v"}), Offer)
+    assert_type(await client.warehouses.set_extra_fields(1, {"k": "v"}), Warehouse)
+    assert_type(await client.tasks.get_deals_extra_fields(1), list[ExtraField])
+    assert_type(await client.projects.get_deals_extra_fields(1), list[ExtraField])
+    assert_type(await client.todos.get_deals_extra_fields(1), list[ExtraField])
+    assert_type(await client.contractors.get_deals_extra_fields(1), list[ExtraField])
+    _ = (ExtraFieldSchema, FieldSetting, DateOnly.from_date)
     await client.tasks.get_history(task_id=1)
     await client.employees.get_link_events(employee_id=1)
     await client.projects.search_history(project_id=1, query="example")

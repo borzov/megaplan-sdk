@@ -24,6 +24,7 @@ from megaplan_sdk.resources.deals import DealsResource
 from megaplan_sdk.resources.departments import DepartmentsResource
 from megaplan_sdk.resources.docs import DocsResource, compact_employee_refs
 from megaplan_sdk.resources.employees import EmployeesResource
+from megaplan_sdk.resources.extra_fields import ExtraFieldsResource
 from megaplan_sdk.resources.filters import FiltersResource
 from megaplan_sdk.resources.finance import FinAccountsResource, FinOperationsResource
 from megaplan_sdk.resources.invoices import InvoicesResource
@@ -156,6 +157,7 @@ class MegaplanClient:
         self.offers = OffersResource(self._http, cache=self._cache)
         self.invoices = InvoicesResource(self._http, cache=self._cache)
         self.programs = ProgramsResource(self._http, cache=self._cache)
+        self.extra_fields = ExtraFieldsResource(self._http, cache=self._cache)
         self.projects = ProjectsResource(
             self._http,
             cache=self._cache,
