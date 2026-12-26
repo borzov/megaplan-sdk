@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import builtins
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping, Sequence
 from os import PathLike
 from typing import Any, Literal, overload
 
 from megaplan_sdk.cache import invalidate_after_write
 from megaplan_sdk.constants import ContentType
+from megaplan_sdk.extra_fields import CLEAR, extract_extra_fields
 from megaplan_sdk.models.contractor import Contractor
 from megaplan_sdk.models.deal import Deal
 from megaplan_sdk.models.history import LinkEvent, parse_history_entry
@@ -18,7 +19,8 @@ from megaplan_sdk.models.program import ExtraField
 from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.models.update import ContractorPatch, UpdatePreview
 from megaplan_sdk.pagination import Page
-from megaplan_sdk.resources.base import BaseResource
+from megaplan_sdk.resources._extra_fields import _ExtraFieldValuesMixin
+from megaplan_sdk.resources.base import BaseResource, positive_id
 from megaplan_sdk.resources.payers import PayersResource
 from megaplan_sdk.updates import apply_update, prepare_update
 
@@ -37,7 +39,7 @@ _SUBTYPE_SEGMENTS: dict[str, str] = {
 }
 
 
-class ContractorsResource(BaseResource):
+class ContractorsResource(_ExtraFieldValuesMixin, BaseResource):
     """Resource for working with contractors.
 
     Note:
@@ -850,4 +852,110 @@ class ContractorsResource(BaseResource):
         segment = _SUBTYPE_SEGMENTS[content_type]
         return await self._collection(
             self._build_path("api", "v3", segment, "extraFields"), ExtraField
+        )
+
+    async def get_extra_fields(
+        self,
+        contractor_id: int,
+        *,
+        content_type: Literal["ContractorCompany", "ContractorHuman"] | None = None,
+        include_system: bool = False,
+        typed: bool = True,
+    ) -> dict[str, Any]:
+        """Read custom field values from a contractor card."""
+        cid = positive_id(contractor_id)
+        if content_type is None:
+            card = await self.get(cid)
+            resolved_ct: Literal["ContractorCompany", "ContractorHuman"] = (
+                "ContractorCompany"
+                if card.content_type == "ContractorCompany"
+                else "ContractorHuman"
+            )
+        else:
+            if content_type not in _SUBTYPE_SEGMENTS:
+                raise ValueError("Expected ContractorCompany or ContractorHuman")
+            resolved_ct = content_type
+            segment = _SUBTYPE_SEGMENTS[resolved_ct]
+            response = await self._http.get(f"/api/v3/{segment}/{cid}")
+            card = self._parse_contractor_response(response["data"])
+        schema = await self._load_cached_extra_fields(
+            f"contractor:{resolved_ct}",
+            lambda: self.extra_fields(resolved_ct),
+        )
+        return extract_extra_fields(card, schema, include_system=include_system, typed=typed)
+
+    async def set_extra_fields(
+        self,
+        contractor_id: int,
+        values: Mapping[str, Any],
+        *,
+        content_type: Literal["ContractorCompany", "ContractorHuman"] | None = None,
+        validate: bool = True,
+        allow_system: bool = False,
+        by_hr_name: bool = False,
+    ) -> Contractor:
+        """Validate and update custom field values on a contractor."""
+        cid = positive_id(contractor_id)
+        segment, resolved = await self._resolve_subtype(cid, content_type)
+        resolved_ct: Literal["ContractorCompany", "ContractorHuman"] = (
+            "ContractorCompany" if resolved == "ContractorCompany" else "ContractorHuman"
+        )
+        schema = (
+            await self._load_cached_extra_fields(
+                f"contractor:{resolved_ct}",
+                lambda: self.extra_fields(resolved_ct),
+            )
+            if validate
+            else None
+        )
+        return await self._set_entity_extra_fields(
+            segment,
+            cid,
+            Contractor,
+            values,
+            schema,
+            validate=validate,
+            allow_system=allow_system,
+            by_hr_name=by_hr_name,
+            content_type=resolved_ct,
+            parser=self._parse_contractor_response,
+        )
+
+    async def clear_extra_fields(
+        self,
+        contractor_id: int,
+        field_names: Sequence[str],
+        *,
+        content_type: Literal["ContractorCompany", "ContractorHuman"] | None = None,
+        by_hr_name: bool = False,
+    ) -> Contractor:
+        """Clear one or more custom fields on a contractor."""
+        return await self.set_extra_fields(
+            contractor_id,
+            dict.fromkeys(field_names, CLEAR),
+            content_type=content_type,
+            by_hr_name=by_hr_name,
+        )
+
+    async def get_deals_extra_fields(
+        self,
+        contractor_id: int,
+        *,
+        content_type: Literal["ContractorCompany", "ContractorHuman"] | None = None,
+        field_names: builtins.list[str] | None = None,
+        q: str | None = None,
+    ) -> builtins.list[ExtraField]:
+        """Read deal extra fields in the context of a contractor."""
+        cid = positive_id(contractor_id)
+        if content_type is None:
+            segment = "contractor"
+        else:
+            if content_type not in _SUBTYPE_SEGMENTS:
+                raise ValueError("Expected ContractorCompany or ContractorHuman")
+            segment = _SUBTYPE_SEGMENTS[content_type]
+        return await self._collection(
+            f"/api/v3/{segment}/{cid}/deals/extraFields",
+            ExtraField,
+            fieldNames=field_names,
+            q=q,
         )

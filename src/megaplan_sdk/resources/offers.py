@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import builtins
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import Any
 
+from megaplan_sdk.extra_fields import CLEAR, extract_extra_fields
 from megaplan_sdk.models.commerce import Offer, OfferCategory
 from megaplan_sdk.models.program import ExtraField
 from megaplan_sdk.models.stock import WarehouseBalance
+from megaplan_sdk.resources._extra_fields import _ExtraFieldValuesMixin
 from megaplan_sdk.resources.base import BaseResource, positive_id
 
 
-class OffersResource(BaseResource):
+class OffersResource(_ExtraFieldValuesMixin, BaseResource):
     """Browse and maintain the product and service catalogue."""
 
     _page_content_type = "Offer"
@@ -119,3 +121,81 @@ class OffersResource(BaseResource):
     async def get_row_fields(self) -> builtins.list[ExtraField]:
         """Read custom fields for line items."""
         return await self._collection("/api/v3/offerRow/extraFields", ExtraField)
+
+    async def _load_offer_schema(self, category_id: int | None) -> builtins.list[ExtraField]:
+        global_fields = await self._load_cached_extra_fields("offer", self.extra_fields)
+        if category_id is None:
+            return global_fields
+        cid = positive_id(category_id)
+        cat_fields = await self._load_cached_extra_fields(
+            f"offerCategory:{cid}",
+            lambda: self.get_category_fields(cid),
+        )
+        merged: dict[str, ExtraField] = {f.wire_name: f for f in global_fields}
+        for field in cat_fields:
+            merged[field.wire_name] = field
+        return list(merged.values())
+
+    async def get_extra_fields(
+        self,
+        offer_id: int,
+        *,
+        category_id: int | None = None,
+        include_system: bool = False,
+        typed: bool = True,
+    ) -> dict[str, Any]:
+        """Read custom field values from an offer card, including category fields."""
+        card = await self.get(positive_id(offer_id))
+        resolved_cat_id = (
+            category_id
+            if category_id is not None
+            else (card.category.id if card.category else None)
+        )
+        schema = await self._load_offer_schema(resolved_cat_id)
+        return extract_extra_fields(card, schema, include_system=include_system, typed=typed)
+
+    async def set_extra_fields(
+        self,
+        offer_id: int,
+        values: Mapping[str, Any],
+        *,
+        category_id: int | None = None,
+        validate: bool = True,
+        allow_system: bool = False,
+        by_hr_name: bool = False,
+    ) -> Offer:
+        """Validate and update custom field values on an offer."""
+        oid = positive_id(offer_id)
+        schema: builtins.list[ExtraField] | None = None
+        if validate:
+            resolved_cat_id = category_id
+            if resolved_cat_id is None:
+                card = await self.get(oid)
+                resolved_cat_id = card.category.id if card.category else None
+            schema = await self._load_offer_schema(resolved_cat_id)
+        return await self._set_entity_extra_fields(
+            "offer",
+            oid,
+            Offer,
+            values,
+            schema,
+            validate=validate,
+            allow_system=allow_system,
+            by_hr_name=by_hr_name,
+        )
+
+    async def clear_extra_fields(
+        self,
+        offer_id: int,
+        field_names: Sequence[str],
+        *,
+        category_id: int | None = None,
+        by_hr_name: bool = False,
+    ) -> Offer:
+        """Clear one or more custom fields on an offer."""
+        return await self.set_extra_fields(
+            offer_id,
+            dict.fromkeys(field_names, CLEAR),
+            category_id=category_id,
+            by_hr_name=by_hr_name,
+        )

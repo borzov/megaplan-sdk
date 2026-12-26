@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import builtins
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, cast
+from urllib.parse import quote
 
 from megaplan_sdk.cache import EntityCache, invalidate_after_write
 from megaplan_sdk.constants import (
@@ -12,6 +13,7 @@ from megaplan_sdk.constants import (
     ContentType,
 )
 from megaplan_sdk.exceptions import MegaplanError
+from megaplan_sdk.extra_fields import CLEAR, extract_extra_fields
 from megaplan_sdk.helpers import normalize_state_name
 from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.logging_config import logger
@@ -30,6 +32,7 @@ from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.pagination import Page
 from megaplan_sdk.registry import filter_content_type_for
 from megaplan_sdk.resources._expand import ExpandRule
+from megaplan_sdk.resources._extra_fields import _ExtraFieldValuesMixin
 from megaplan_sdk.resources.base import BaseResource, positive_id
 from megaplan_sdk.resources.full_details import FullDetailsMixin, RelatedDataConfig
 from megaplan_sdk.types import FilterType
@@ -38,7 +41,7 @@ if TYPE_CHECKING:
     from megaplan_sdk.models.history import LinkEvent
 
 
-class DealsResource(BaseResource, FullDetailsMixin):
+class DealsResource(_ExtraFieldValuesMixin, BaseResource, FullDetailsMixin):
     """Deal milestones are available through linked tasks or projects on the verified account."""
 
     _page_content_type = ContentType.DEAL
@@ -971,6 +974,131 @@ class DealsResource(BaseResource, FullDetailsMixin):
         return await self._collection(
             self._build_path("api", "v3", "deal", "extraFields"), ExtraField
         )
+
+    async def _load_deal_schema(self, program_id: int | None) -> builtins.list[ExtraField]:
+        global_fields = await self._load_cached_extra_fields("deal", self.extra_fields)
+        if program_id is None:
+            return global_fields
+        pid = positive_id(program_id)
+        program_fields = await self._load_cached_extra_fields(
+            f"program:{pid}",
+            lambda: self._collection(f"/api/v3/program/{pid}/fields", ExtraField),
+        )
+        merged: dict[str, ExtraField] = {f.wire_name: f for f in global_fields}
+        for field in program_fields:
+            merged[field.wire_name] = field
+        return list(merged.values())
+
+    async def get_extra_fields(
+        self,
+        deal_id: int,
+        *,
+        program_id: int | None = None,
+        include_system: bool = False,
+        typed: bool = True,
+    ) -> dict[str, Any]:
+        """Read custom field values from a deal card using its program schema."""
+        did = positive_id(deal_id)
+        card = await self._get_entity("deal", did, Deal)
+        resolved_program_id = (
+            program_id if program_id is not None else (card.program.id if card.program else None)
+        )
+        schema = await self._load_deal_schema(resolved_program_id)
+        return extract_extra_fields(card, schema, include_system=include_system, typed=typed)
+
+    async def set_extra_fields(
+        self,
+        deal_id: int,
+        values: Mapping[str, Any],
+        *,
+        program_id: int | None = None,
+        validate: bool = True,
+        allow_system: bool = False,
+        by_hr_name: bool = False,
+    ) -> Deal:
+        """Validate and update custom field values on a deal."""
+        did = positive_id(deal_id)
+        editable_fields: builtins.list[str] | None = None
+        schema: builtins.list[ExtraField] | None = None
+        if validate:
+            resolved_program_id = program_id
+            if resolved_program_id is None:
+                card = await self._get_entity("deal", did, Deal)
+                resolved_program_id = card.program.id if card.program else None
+                editable_fields = card.editable_fields
+            schema = await self._load_deal_schema(resolved_program_id)
+        return await self._set_entity_extra_fields(
+            "deal",
+            did,
+            Deal,
+            values,
+            schema,
+            validate=validate,
+            allow_system=allow_system,
+            by_hr_name=by_hr_name,
+            editable_fields=editable_fields,
+        )
+
+    async def clear_extra_fields(
+        self,
+        deal_id: int,
+        field_names: Sequence[str],
+        *,
+        program_id: int | None = None,
+        by_hr_name: bool = False,
+    ) -> Deal:
+        """Clear one or more custom fields on a deal."""
+        return await self.set_extra_fields(
+            deal_id,
+            dict.fromkeys(field_names, CLEAR),
+            program_id=program_id,
+            by_hr_name=by_hr_name,
+        )
+
+    @staticmethod
+    def _validate_extra_field_name(extra_field_name: str) -> str:
+        if (
+            not extra_field_name
+            or extra_field_name.strip() != extra_field_name
+            or any(c.isspace() for c in extra_field_name)
+            or "/" in extra_field_name
+            or "\\" in extra_field_name
+            or extra_field_name in {".", ".."}
+            or ".." in extra_field_name
+        ):
+            raise ValueError(f"Invalid extra_field_name: {extra_field_name!r}")
+        return quote(extra_field_name, safe="")
+
+    async def add_extra_field_employee(
+        self,
+        deal_id: int,
+        extra_field_name: str,
+        employee_id: int,
+    ) -> Deal:
+        """Add an employee to a deal custom field via ``POST /deal/{id}/{field}``."""
+        did = positive_id(deal_id)
+        eid = positive_id(employee_id)
+        segment = self._validate_extra_field_name(extra_field_name)
+        path = f"/api/v3/deal/{did}/{segment}"
+        body = {"contentType": ContentType.EMPLOYEE, "id": eid}
+        with invalidate_after_write(self._cache, "deal"):
+            response = await self._http.post(path, json_data=body, retry_on_error=False)
+        return Deal.model_validate(response["data"])
+
+    async def remove_extra_field_employee(
+        self,
+        deal_id: int,
+        extra_field_name: str,
+        employee_id: int,
+    ) -> Deal:
+        """Remove an employee from a deal custom field via ``DELETE /deal/{id}/{field}/{empId}``."""
+        did = positive_id(deal_id)
+        eid = positive_id(employee_id)
+        segment = self._validate_extra_field_name(extra_field_name)
+        path = f"/api/v3/deal/{did}/{segment}/{eid}"
+        with invalidate_after_write(self._cache, "deal"):
+            response = await self._http.delete(path)
+        return Deal.model_validate(response["data"])
 
     async def get_contacts(self, deal_id: int) -> builtins.list[Contractor]:
         """Get the contacts of this deal as concrete contractor profiles."""

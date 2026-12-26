@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import builtins
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from os import PathLike
 from typing import Any, Literal, overload
 
 from megaplan_sdk.cache import EntityCache, invalidate_after_write
+from megaplan_sdk.extra_fields import CLEAR, extract_extra_fields
 from megaplan_sdk.models.payer import Payer, PayerCreate, PayerPatch
+from megaplan_sdk.models.program import ExtraField
 from megaplan_sdk.models.update import UpdatePreview
 from megaplan_sdk.pagination import Page
-from megaplan_sdk.resources.base import BaseResource
+from megaplan_sdk.resources._extra_fields import _ExtraFieldValuesMixin
+from megaplan_sdk.resources.base import BaseResource, positive_id
 from megaplan_sdk.updates import apply_update, normalize_patch, prepare_update
 
 
@@ -23,7 +26,7 @@ def invalidate_payer_cache(cache: EntityCache | None) -> Iterator[None]:
         yield
 
 
-class PayersResource(BaseResource):
+class PayersResource(_ExtraFieldValuesMixin, BaseResource):
     """Work with requisites stored on payers, not directly on contractors."""
 
     _page_content_type: str | None = "Payer"
@@ -242,3 +245,96 @@ class PayersResource(BaseResource):
             parts.extend((country, str(payer_type)))
         response = await self._http.get(self._build_path(*parts))
         return self._parse_list_response(response)
+
+    async def _load_payer_schema(
+        self,
+        country: str,
+        payer_type: Literal["Legal", "Natural"],
+    ) -> builtins.list[ExtraField]:
+        async def loader() -> builtins.list[ExtraField]:
+            raw = await self.extra_fields(country, payer_type)
+            return [ExtraField.model_validate(item) for item in raw]
+
+        return await self._load_cached_extra_fields(f"payer:{country}:{payer_type}", loader)
+
+    @staticmethod
+    def _extract_payer_selector(payer: Payer) -> tuple[str, Literal["Legal", "Natural"]]:
+        country_id = payer.country.id if payer.country is not None else None
+        if not country_id or payer.type not in ("Legal", "Natural"):
+            raise ValueError("Cannot determine payer country and type; pass them explicitly")
+        payer_type: Literal["Legal", "Natural"] = "Legal" if payer.type == "Legal" else "Natural"
+        return str(country_id), payer_type
+
+    async def get_extra_fields(
+        self,
+        payer_id: int,
+        *,
+        country: str | None = None,
+        payer_type: Literal["Legal", "Natural"] | None = None,
+        include_system: bool = False,
+        typed: bool = True,
+    ) -> dict[str, Any]:
+        """Read custom field values from a payer card."""
+        if (country is None) != (payer_type is None):
+            raise ValueError("Pass country and payer_type together")
+        card = await self.get(positive_id(payer_id))
+        resolved_country, resolved_type = (
+            (country, payer_type)
+            if country is not None and payer_type is not None
+            else self._extract_payer_selector(card)
+        )
+        schema = await self._load_payer_schema(resolved_country, resolved_type)
+        return extract_extra_fields(card, schema, include_system=include_system, typed=typed)
+
+    async def set_extra_fields(
+        self,
+        payer_id: int,
+        values: Mapping[str, Any],
+        *,
+        country: str | None = None,
+        payer_type: Literal["Legal", "Natural"] | None = None,
+        validate: bool = True,
+        allow_system: bool = False,
+        by_hr_name: bool = False,
+    ) -> Payer:
+        """Validate and update custom field values on a payer."""
+        if (country is None) != (payer_type is None):
+            raise ValueError("Pass country and payer_type together")
+        pid = positive_id(payer_id)
+        schema: builtins.list[ExtraField] | None = None
+        if validate:
+            if country is not None and payer_type is not None:
+                resolved_country, resolved_type = country, payer_type
+            else:
+                card = await self.get(pid)
+                resolved_country, resolved_type = self._extract_payer_selector(card)
+            schema = await self._load_payer_schema(resolved_country, resolved_type)
+        return await self._set_entity_extra_fields(
+            "payer",
+            pid,
+            Payer,
+            values,
+            schema,
+            validate=validate,
+            allow_system=allow_system,
+            by_hr_name=by_hr_name,
+            content_type="Payer",
+        )
+
+    async def clear_extra_fields(
+        self,
+        payer_id: int,
+        field_names: Sequence[str],
+        *,
+        country: str | None = None,
+        payer_type: Literal["Legal", "Natural"] | None = None,
+        by_hr_name: bool = False,
+    ) -> Payer:
+        """Clear one or more custom fields on a payer."""
+        return await self.set_extra_fields(
+            payer_id,
+            dict.fromkeys(field_names, CLEAR),
+            country=country,
+            payer_type=payer_type,
+            by_hr_name=by_hr_name,
+        )

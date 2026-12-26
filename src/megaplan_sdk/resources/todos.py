@@ -11,11 +11,12 @@ from megaplan_sdk.models.base import BaseEntity
 from megaplan_sdk.models.comment import Comment
 from megaplan_sdk.models.deal import Deal
 from megaplan_sdk.models.employee import Employee
+from megaplan_sdk.models.program import ExtraField
 from megaplan_sdk.models.task import Task
 from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.registry import filter_content_type_for
 from megaplan_sdk.resources._expand import ExpandRule
-from megaplan_sdk.resources.base import BaseResource
+from megaplan_sdk.resources.base import BaseResource, positive_id
 
 if TYPE_CHECKING:
     from megaplan_sdk.models.history import LinkEvent
@@ -454,3 +455,18 @@ class TodosResource(BaseResource):
             the API surface this method hides from callers.
         """
         return await self._get_linked_entities(todo_id, "issues", Task)
+
+    async def get_deals_extra_fields(
+        self,
+        todo_id: int,
+        *,
+        field_names: builtins.list[str] | None = None,
+        q: str | None = None,
+    ) -> builtins.list[ExtraField]:
+        """Read deal extra fields available in the context of this todo."""
+        return await self._collection(
+            f"/api/v3/todo/{positive_id(todo_id)}/deals/extraFields",
+            ExtraField,
+            fieldNames=field_names,
+            q=q,
+        )

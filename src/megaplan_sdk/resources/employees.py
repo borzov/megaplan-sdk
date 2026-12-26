@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import builtins
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from megaplan_sdk.constants import ContentType
 from megaplan_sdk.exceptions import MegaplanError
+from megaplan_sdk.extra_fields import CLEAR
 from megaplan_sdk.logging_config import logger
 from megaplan_sdk.models.department import Department
 from megaplan_sdk.models.employee import Employee
@@ -15,13 +16,14 @@ from megaplan_sdk.models.program import ExtraField
 from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.pagination import Page
 from megaplan_sdk.resources._expand import ExpandRule
+from megaplan_sdk.resources._extra_fields import _ExtraFieldValuesMixin
 from megaplan_sdk.resources.base import BaseResource
 
 if TYPE_CHECKING:
     from megaplan_sdk.models.history import LinkEvent
 
 
-class EmployeesResource(BaseResource):
+class EmployeesResource(_ExtraFieldValuesMixin, BaseResource):
     """Resource for working with employees."""
 
     _page_content_type = ContentType.EMPLOYEE
@@ -396,4 +398,57 @@ class EmployeesResource(BaseResource):
         """Read employee field definitions without interpreting IDs as write keys."""
         return await self._collection(
             self._build_path("api", "v3", "employee", "extraFields"), ExtraField
+        )
+
+    async def get_extra_fields(
+        self,
+        employee_id: int,
+        *,
+        include_system: bool = False,
+        typed: bool = True,
+    ) -> dict[str, Any]:
+        """Read custom field values from an employee card."""
+        schema = await self._load_cached_extra_fields("employee", self.extra_fields)
+        return await self._get_entity_extra_fields(
+            "employee", employee_id, Employee, schema, include_system=include_system, typed=typed
+        )
+
+    async def set_extra_fields(
+        self,
+        employee_id: int,
+        values: Mapping[str, Any],
+        *,
+        validate: bool = True,
+        allow_system: bool = False,
+        by_hr_name: bool = False,
+    ) -> Employee:
+        """Validate and update custom field values on an employee."""
+        schema = (
+            await self._load_cached_extra_fields("employee", self.extra_fields)
+            if validate
+            else None
+        )
+        return await self._set_entity_extra_fields(
+            "employee",
+            employee_id,
+            Employee,
+            values,
+            schema,
+            validate=validate,
+            allow_system=allow_system,
+            by_hr_name=by_hr_name,
+        )
+
+    async def clear_extra_fields(
+        self,
+        employee_id: int,
+        field_names: Sequence[str],
+        *,
+        by_hr_name: bool = False,
+    ) -> Employee:
+        """Clear one or more custom fields on an employee."""
+        return await self.set_extra_fields(
+            employee_id,
+            dict.fromkeys(field_names, CLEAR),
+            by_hr_name=by_hr_name,
         )

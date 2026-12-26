@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import builtins
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping, Sequence
 from typing import Any
 
 from megaplan_sdk.cache import invalidate_after_write
+from megaplan_sdk.extra_fields import CLEAR
 from megaplan_sdk.models.program import ExtraField
 from megaplan_sdk.models.stock import (
     Consignment,
@@ -15,6 +16,7 @@ from megaplan_sdk.models.stock import (
     Warehouse,
     WarehouseType,
 )
+from megaplan_sdk.resources._extra_fields import _ExtraFieldValuesMixin
 from megaplan_sdk.resources.base import BaseResource, positive_id
 
 
@@ -29,7 +31,7 @@ def _offer(offer_id: int | None) -> dict[str, Any] | None:
     return {"contentType": "Offer", "id": positive_id(offer_id)} if offer_id is not None else None
 
 
-class WarehousesResource(BaseResource):
+class WarehousesResource(_ExtraFieldValuesMixin, BaseResource):
     """Manage warehouses and request stock movements."""
 
     _page_content_type = "Warehouse"
@@ -105,6 +107,64 @@ class WarehousesResource(BaseResource):
     async def extra_fields(self) -> builtins.list[ExtraField]:
         """Read warehouse field metadata."""
         return await self._collection("/api/v3/warehouse/extraFields", ExtraField)
+
+    async def get_extra_fields(
+        self,
+        warehouse_id: int,
+        *,
+        include_system: bool = False,
+        typed: bool = True,
+    ) -> dict[str, Any]:
+        """Read custom field values from a warehouse card."""
+        schema = await self._load_cached_extra_fields("warehouse", self.extra_fields)
+        return await self._get_entity_extra_fields(
+            "warehouse",
+            warehouse_id,
+            Warehouse,
+            schema,
+            include_system=include_system,
+            typed=typed,
+        )
+
+    async def set_extra_fields(
+        self,
+        warehouse_id: int,
+        values: Mapping[str, Any],
+        *,
+        validate: bool = True,
+        allow_system: bool = False,
+        by_hr_name: bool = False,
+    ) -> Warehouse:
+        """Validate and update custom field values on a warehouse."""
+        schema = (
+            await self._load_cached_extra_fields("warehouse", self.extra_fields)
+            if validate
+            else None
+        )
+        return await self._set_entity_extra_fields(
+            "warehouse",
+            warehouse_id,
+            Warehouse,
+            values,
+            schema,
+            validate=validate,
+            allow_system=allow_system,
+            by_hr_name=by_hr_name,
+        )
+
+    async def clear_extra_fields(
+        self,
+        warehouse_id: int,
+        field_names: Sequence[str],
+        *,
+        by_hr_name: bool = False,
+    ) -> Warehouse:
+        """Clear one or more custom fields on a warehouse."""
+        return await self.set_extra_fields(
+            warehouse_id,
+            dict.fromkeys(field_names, CLEAR),
+            by_hr_name=by_hr_name,
+        )
 
     async def get_deficit_offers(
         self,

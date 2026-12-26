@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import builtins
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, cast, overload
 
 from megaplan_sdk.cache import EntityCache
@@ -12,6 +12,7 @@ from megaplan_sdk.constants import (
     ContentType,
 )
 from megaplan_sdk.exceptions import MegaplanError, NotFoundError
+from megaplan_sdk.extra_fields import CLEAR
 from megaplan_sdk.filter_builder import FilterBuilder
 from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.models.base import BaseEntity
@@ -25,6 +26,7 @@ from megaplan_sdk.pagination import Page
 from megaplan_sdk.registry import filter_content_type_for
 from megaplan_sdk.resources._actions import TaskAction, perform_action
 from megaplan_sdk.resources._expand import ExpandRule
+from megaplan_sdk.resources._extra_fields import _ExtraFieldValuesMixin
 from megaplan_sdk.resources.base import BaseResource, positive_id
 from megaplan_sdk.resources.full_details import FullDetailsMixin, RelatedDataConfig
 
@@ -48,7 +50,7 @@ if TYPE_CHECKING:
 __all__ = ["VALID_TASK_STATUSES", "TasksResource"]
 
 
-class TasksResource(BaseResource, FullDetailsMixin):
+class TasksResource(_ExtraFieldValuesMixin, BaseResource, FullDetailsMixin):
     """Resource for working with tasks."""
 
     _page_content_type = ContentType.TASK
@@ -1429,6 +1431,72 @@ class TasksResource(BaseResource, FullDetailsMixin):
         """Read task field definitions without interpreting IDs as write keys."""
         return await self._collection(
             self._build_path("api", "v3", "task", "extraFields"), ExtraField
+        )
+
+    async def get_extra_fields(
+        self,
+        task_id: int,
+        *,
+        include_system: bool = False,
+        typed: bool = True,
+    ) -> dict[str, Any]:
+        """Read custom field values from a task card."""
+        schema = await self._load_cached_extra_fields("task", self.extra_fields)
+        return await self._get_entity_extra_fields(
+            "task", task_id, Task, schema, include_system=include_system, typed=typed
+        )
+
+    async def set_extra_fields(
+        self,
+        task_id: int,
+        values: Mapping[str, Any],
+        *,
+        validate: bool = True,
+        allow_system: bool = False,
+        by_hr_name: bool = False,
+    ) -> Task:
+        """Validate and update custom field values on a task."""
+        schema = (
+            await self._load_cached_extra_fields("task", self.extra_fields) if validate else None
+        )
+        return await self._set_entity_extra_fields(
+            "task",
+            task_id,
+            Task,
+            values,
+            schema,
+            validate=validate,
+            allow_system=allow_system,
+            by_hr_name=by_hr_name,
+        )
+
+    async def clear_extra_fields(
+        self,
+        task_id: int,
+        field_names: Sequence[str],
+        *,
+        by_hr_name: bool = False,
+    ) -> Task:
+        """Clear one or more custom fields on a task."""
+        return await self.set_extra_fields(
+            task_id,
+            dict.fromkeys(field_names, CLEAR),
+            by_hr_name=by_hr_name,
+        )
+
+    async def get_deals_extra_fields(
+        self,
+        task_id: int,
+        *,
+        field_names: builtins.list[str] | None = None,
+        q: str | None = None,
+    ) -> builtins.list[ExtraField]:
+        """Read deal extra fields available in the context of this task."""
+        return await self._collection(
+            f"/api/v3/task/{positive_id(task_id)}/deals/extraFields",
+            ExtraField,
+            fieldNames=field_names,
+            q=q,
         )
 
     async def get_fin_operations(self, task_id: int) -> builtins.list[FinOperation]:
