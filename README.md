@@ -56,6 +56,7 @@
 - [Работа через прокси](#работа-через-прокси)
 - [Ручное управление токенами](#ручное-управление-токенами)
 - [Эндпоинты без ресурса: raw() и bulk()](#эндпоинты-без-ресурса-clientraw-и-clientbulk)
+- [Массовые действия](#массовые-действия)
 
 ### Справочная информация
 - [Известные ограничения API](#известные-ограничения-api)
@@ -1013,6 +1014,8 @@ async for program in client.programs.iterate(with_possible_actions=["can_create"
 | `get_states(program_id)` | Все состояния схемы |
 | `get_entry_points(program_id)` | Начальные состояния |
 | `get_possible_statuses(program_id)` | Целевые состояния, доступные пользователю на уровне схемы |
+| `get_trigger(trigger_id)` | Карточка `ProgramTrigger` с настройками, правилами и операциями |
+| `get_trigger_log_set(log_set_id)` | Набор `TriggerLogSet` со строками `TriggerLog`. Нужен идентификатор набора логов, у триггера свой ID |
 | `get_triggers(program_id, *, trigger_type=None)` | Триггеры схемы с возможностью отбора по типу |
 | `get_fields(program_id, *, field_names=None, q=None)` | Описания полей с отбором по системным именам или поисковому запросу |
 
@@ -1680,6 +1683,59 @@ for result in results:
     else:
         log.warning("call failed: %s %s", result.status, result.errors)
 ```
+
+### Пакетное чтение
+
+`client.iter_bulk_get(paths, *, batch_size=10)` принимает итерируемый набор локальных путей с префиксом `/api/v3/`. Следующая порция запрашивается после выдачи предыдущей. SDK сохраняет порядок и повторяющиеся пути. Если число ответов отличается от числа запросов, SDK поднимает `MegaplanError` до выдачи первого элемента этой порции. Ранее выданные результаты остаются у вызывающего кода.
+
+```python
+paths = (f"/api/v3/programTrigger/{i}" for i in trigger_ids)
+async for result in client.iter_bulk_get(paths):
+    if result.status == 404:
+        continue
+    if result.is_success:
+        handle(result.data)
+    else:
+        log.warning("GET failed with status %s", result.status)
+```
+
+Для обычного `client.bulk()` по-прежнему один вызов соответствует одному HTTP-запросу. Пустой список в `meta.pagination` карточки преобразуется в `None`.
+
+## Массовые действия
+
+**Запись проверена только на тестовом транспорте.** Перед использованием на рабочих данных проверьте сценарий и права на изолированном стенде. Один вызов `client.mass_actions` отправляет один запрос на изменение. Для проверки полей, состояния и триггера могут потребоваться дополнительные GET. SDK не делит запись на порции.
+
+| Метод `client.mass_actions` | Что передать |
+|---|---|
+| `edit_field(targets, *, field, value)` | Непустое имя в поле `name` или системное имя пользовательского поля и значение по его схеме. Для пользовательских полей сделки должны относиться к одной схеме |
+| `append_collection(targets, *, field, values)` | Задачи или проекты, поле `auditors` или `executors`, непустой список ссылок на участников одного типа |
+| `subtract_collection(targets, *, field, values)` | Те же параметры для снятия участников |
+| `link_entities(targets, *, subject)` | Ссылка на объект, с которым нужно связать выбранные карточки |
+| `unlink_entities(targets, *, subject)` | Ссылка на объект, с которым нужно снять связь |
+| `change_program_state(deal_ids, *, state_id)` | Положительные целые ID сделок одной схемы и ID целевого состояния. Доступность на уровне схемы не гарантирует переход каждой сделки |
+| `apply_trigger(deal_ids, *, trigger_id)` | Положительные целые ID сделок и ID триггера без обязательных параметров, доступного на каждой сделке |
+
+Для массового изменения пользовательских полей поддерживаются одиночные значения `StringField`, `EnumField`, `IntegerField`, `BigIntField`, `BoolField`, `RatingField` и `FloatField`. Остальные форматы используйте через `set_extra_fields()` отдельной карточки.
+
+Для `targets` укажите непустую последовательность уникальных ссылок одного типа (`Task`, `Project` или `Deal`). Ссылка — модель `BaseEntity` или словарь только с `contentType` и положительным `id`. Список объектов указывается явно, выбор по фильтру отключён.
+
+Пример для тестового стенда меняет имена двух задач. В `MassActionReport.items` каждой исходной ссылке соответствует один результат в исходном порядке.
+
+```python
+targets = [{"contentType": "Task", "id": i} for i in (101, 102)]
+report = await client.mass_actions.edit_field(targets, field="name", value="Проверено")
+for item in report.items:
+    if item.is_succeed is False:
+        print(item.entity.id, "Операция отклонена", item.message)
+    elif item.is_succeed is None:
+        print(item.entity.id, "Нужно проверить состояние карточки")
+    else:
+        print(item.entity.id, "Изменено")
+if report.unmatched:
+    print("Ответов без однозначной привязки", len(report.unmatched))
+```
+
+Отсутствие флага успеха, пропуск или несколько результатов для одной карточки означают неизвестный исход. При сетевом сбое, 429 или 5xx SDK не повторяет массовую запись. При отклонении токена с 401 действует штатное однократное обновление авторизации. После попытки записи SDK очищает кэш, включая схемы полей. Для длительных сценариев задайте `timeout=60` при создании клиента. После таймаута проверьте фактическое состояние перед повторным запуском.
 
 ## Работа с базой знаний
 
