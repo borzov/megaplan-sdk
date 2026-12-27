@@ -1,6 +1,6 @@
 """Base models for Megaplan SDK."""
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class BaseEntity(BaseModel):
@@ -25,3 +25,13 @@ class BaseEntity(BaseModel):
     name: str | None = None
 
     model_config = ConfigDict(populate_by_name=True, extra="allow")
+
+    @field_validator("id", mode="before")
+    @classmethod
+    def _validate_id(cls, value: object) -> object:
+        # Reject coercions such as True -> 1 before the original ID is lost.
+        if value is None or type(value) is int:
+            return value
+        if isinstance(value, str) and value.isascii() and value.isdecimal():
+            return value
+        raise ValueError("Expected an integer ID or a string of decimal digits")

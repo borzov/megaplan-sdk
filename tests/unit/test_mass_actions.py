@@ -322,3 +322,22 @@ def test_bare_card_conflicts_with_explicit_result():
     report = MassActionReport.from_payload(_targets([task(7)]), data)
     assert report.items[0].is_succeed is None
     assert report.unmatched == data
+
+
+@pytest.mark.parametrize("bad_id", [True, False, 1.0, "1.0", " 1", b"1"])
+async def test_model_id_rejected_before_coercion(sdk, megaplan_api, bad_id):
+    from pydantic import ValidationError
+
+    route = megaplan_api.post("massAction", data=[])
+    with pytest.raises(ValidationError):
+        target = BaseEntity(contentType="Task", id=bad_id)
+        await sdk.mass_actions.edit_field([target], field="name", value="updated")
+    assert not route.called
+
+
+@pytest.mark.parametrize("valid_id", [1, "1", "001"])
+async def test_model_id_retains_numeric_strings(sdk, megaplan_api, valid_id):
+    route = megaplan_api.post("massAction", data=[])
+    target = BaseEntity(contentType="Task", id=valid_id)
+    await sdk.mass_actions.edit_field([target], field="name", value="updated")
+    assert json.loads(route.calls[0].request.content)["entities"] == [task(1)]
