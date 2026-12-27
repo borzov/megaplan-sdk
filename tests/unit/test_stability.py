@@ -162,7 +162,7 @@ async def test_indirect_writes_refresh_only_changed_types(sdk, megaplan_api, bul
     await sdk.tasks.get_many([1])
     await sdk.employees.get_many([1])
     if bulk:
-        megaplan_api.post("bulk", data=[])
+        megaplan_api.post("bulk", data=[{"meta": {"status": 200}, "data": []}])
         await sdk.bulk([{"method": "POST", "url": "/api/v3/task/1"}])
     else:
         megaplan_api.post("task/1", data=card)

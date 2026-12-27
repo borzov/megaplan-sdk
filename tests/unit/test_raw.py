@@ -89,7 +89,7 @@ async def test_raw_payer_write_invalidates_cached_scan_on_ambiguous_failure(mega
 async def test_bulk_write_invalidates_payer_index_but_reads_reuse_it(megaplan_api, client):
     cache = client._cache
     cache.set("Payer", None, {"old": []})
-    megaplan_api.post("bulk", data=[])
+    megaplan_api.post("bulk", data=[{"meta": {"status": 200}, "data": []}])
     await client.bulk([{"method": "GET", "url": "/api/v3/payer/1"}])
     assert cache.get("Payer", None) is not None
     await client.bulk([{"method": "DELETE", "url": "/api/v3/contractorHuman/5"}])
@@ -100,7 +100,7 @@ async def test_bulk_write_invalidates_payer_index_but_reads_reuse_it(megaplan_ap
 async def test_commerce_writes_clear_cached_deals_through_raw_and_bulk(megaplan_api, client, route):
     lookup = megaplan_api.post("bulk/getEntitiesByLinks", data=[{"contentType": "Deal", "id": 7}])
     megaplan_api.post(route, data={})
-    megaplan_api.post("bulk", data=[])
+    megaplan_api.post("bulk", data=[{"meta": {"status": 200}, "data": []}])
     await client.deals.get_many([7])
     await client.raw("POST", "/api/v3/" + route, json={"name": "Updated"})
     await client.deals.get_many([7])

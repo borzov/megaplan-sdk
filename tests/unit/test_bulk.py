@@ -317,3 +317,46 @@ async def test_unconfirmed_links_are_omitted(client, megaplan_api, row):
     links = await client.deals.get_linked_deals_many([1, 2])
     assert 1 not in links
     assert links[2][0].id == 219
+
+
+@pytest.mark.parametrize("count", [0, 1, 3])
+async def test_linked_deals_rejects_mismatched_batch_before_mapping(client, megaplan_api, count):
+    from megaplan_sdk import MegaplanError
+
+    route = megaplan_api.post("bulk", data=[LINKED_86] * count)
+    with pytest.raises(MegaplanError, match=f"expected 2.*got {count}"):
+        await client.deals.get_linked_deals_many([1, 2])
+    assert route.call_count == 1
+
+
+async def test_bulk_rejects_incomplete_write_without_replay(client, megaplan_api):
+    from megaplan_sdk import MegaplanError
+
+    route = megaplan_api.post("bulk", data=[])
+    client._cache.set("Task", 1, {"id": 1})
+    with pytest.raises(MegaplanError, match="expected 1.*got 0"):
+        await client.bulk([{"method": "POST", "url": "/api/v3/task/1", "body": {"name": "x"}}])
+    assert route.call_count == 1
+    assert client._cache.get("Task", 1) is None
+
+
+@pytest.mark.parametrize("data", [{"x": LINKED_86}, [None]])
+async def test_bulk_rejects_invalid_response_shape(client, megaplan_api, data):
+    from megaplan_sdk import MegaplanError
+
+    megaplan_api.post("bulk", data=data)
+    with pytest.raises(MegaplanError):
+        await client.deals.get_linked_deals_many([1])
+
+
+async def test_linked_deals_uses_ids_from_sent_request(client, megaplan_api):
+    ids = [1, 2]
+
+    def reply(request):
+        ids.reverse()
+        return httpx.Response(200, json={"data": [LINKED_86, LINKED_219]})
+
+    megaplan_api.post("bulk").mock(side_effect=reply)
+    links = await client.deals.get_linked_deals_many(ids)
+    assert [deal.id for deal in links[1]] == [219]
+    assert links[2] == []

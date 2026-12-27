@@ -298,6 +298,10 @@ class MegaplanClient:
         Returns:
             One result per call, in the same order.
 
+        Raises:
+            MegaplanError: The response cannot be matched one-to-one to calls.
+                Verify writes before retrying an incomplete batch.
+
         Examples:
             >>> results = await client.bulk(
             ...     [{"method": "GET", "url": f"/api/v3/deal/{i}/linkedDeals"} for i in (86, 219)]
@@ -338,10 +342,6 @@ class MegaplanClient:
                 ):
                     raise ValueError("Invalid API path")
             results = await self.bulk([{"method": "GET", "url": path} for path in batch])
-            if len(results) != len(batch):
-                raise MegaplanError(
-                    f"Bulk response length mismatch: expected {len(batch)}, got {len(results)}"
-                )
             for result in results:
                 yield result
 

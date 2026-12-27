@@ -768,14 +768,15 @@ class DealsResource(_ExtraFieldValuesMixin, BaseResource, FullDetailsMixin):
         """
         if not deal_ids:
             return {}
+        requested_ids = tuple(deal_ids)
         results = await self._bulk_calls(
             [
                 {"method": "GET", "url": f"/api/v3/deal/{deal_id}/linkedDeals"}
-                for deal_id in deal_ids
+                for deal_id in requested_ids
             ]
         )
         linked: dict[int, builtins.list[Deal]] = {}
-        for deal_id, result in zip(deal_ids, results, strict=False):
+        for deal_id, result in zip(requested_ids, results, strict=True):
             if not result.is_success or not isinstance(result.data, list):
                 logger.warning(
                     f"Invalid linkedDeals response for deal {deal_id} (status {result.status})"

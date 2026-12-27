@@ -657,7 +657,15 @@ class BaseResource(
             response = await self._http.post(
                 self._build_path("api", "v3", "bulk"), json_data=payload, retry_on_error=not writes
             )
-        return [BulkCallResult.from_payload(item) for item in response.get("data") or []]
+        rows = response.get("data")
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise MegaplanError("Expected a list of bulk results")
+        expected = len(payload["calls"])
+        if len(rows) != expected:
+            raise MegaplanError(
+                f"Bulk response length mismatch: expected {expected}, got {len(rows)}"
+            )
+        return [BulkCallResult.from_payload(item) for item in rows]
 
     async def _get_linked_entities(
         self,

@@ -160,7 +160,7 @@ async def test_inventory_pages_keep_offer_and_filter(sdk, megaplan_api):
 
 async def test_bulk_shipment_write_clears_cached_deals(sdk, megaplan_api):
     lookup = megaplan_api.post("bulk/getEntitiesByLinks", data=[SHIPMENT["deal"]])
-    megaplan_api.post("bulk", data=[])
+    megaplan_api.post("bulk", data=[{"meta": {"status": 200}, "data": []}])
     await sdk.deals.get_many([8])
     await sdk.bulk([{"method": "DELETE", "url": "/api/v3/consignmentRow/7"}])
     await sdk.deals.get_many([8])
