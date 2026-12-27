@@ -226,3 +226,62 @@ def test_bulk_pagination_only_normalizes_empty_list():
     assert BulkCallResult.from_payload({"meta": {"pagination": {}}}).pagination == {}
     with pytest.raises(ValidationError):
         BulkCallResult.from_payload({"meta": {"pagination": [1]}})
+
+
+async def test_iter_bulk_get_batches(client, megaplan_api):
+    def reply(request):
+        calls = json.loads(request.content)["calls"]
+        assert all(call["method"] == "GET" for call in calls)
+        return httpx.Response(200, json={"data": [{"data": call["url"]} for call in calls]})
+
+    route = megaplan_api.post("bulk").mock(side_effect=reply)
+    assert [r async for r in client.iter_bulk_get([])] == []
+    paths = [f"/api/v3/deal/{i}" for i in range(1, 21)] + ["/api/v3/deal/1"]
+    stream = client.iter_bulk_get(iter(paths))
+    first = await anext(stream)
+    assert route.call_count == 1
+    assert [first.data] + [r.data async for r in stream] == paths
+    assert [len(json.loads(c.request.content)["calls"]) for c in route.calls] == [10, 10, 1]
+
+
+@pytest.mark.parametrize("size", [0, -1, True, 1.5])
+async def test_iter_bulk_get_invalid_size(client, size):
+    with pytest.raises(ValueError):
+        await anext(client.iter_bulk_get([], batch_size=size))
+
+
+@pytest.mark.parametrize(
+    "paths",
+    [
+        "/api/v3/task",
+        ["https://example.org/api/v3/task"],
+        ["/v3/deal"],
+        ["/api/v3/../auth"],
+        ["/api/v3/%2e%2e/auth"],
+        ["/api/v3/a%252f..%252fb"],
+        ["/api/v3/a\\..\\auth"],
+        ["/api/v3/a#x"],
+        ["/api/v3/a\n"],
+        [None],
+    ],
+)
+async def test_iter_bulk_get_invalid_path(client, paths):
+    with pytest.raises(ValueError):
+        await anext(client.iter_bulk_get(paths))
+
+
+@pytest.mark.parametrize("count", [0, 2])
+async def test_iter_bulk_get_short_response(megaplan_api, client, count):
+    from megaplan_sdk import MegaplanError
+
+    route = megaplan_api.post("bulk").mock(
+        side_effect=[
+            httpx.Response(200, json={"data": [NOT_FOUND]}),
+            httpx.Response(200, json={"data": [LINKED_86] * count}),
+        ]
+    )
+    stream = client.iter_bulk_get(["/api/v3/deal/1"] * 3, batch_size=1)
+    assert (await anext(stream)).status == 404
+    with pytest.raises(MegaplanError, match=f"expected 1.*got {count}"):
+        await anext(stream)
+    assert route.call_count == 2

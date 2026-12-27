@@ -1,9 +1,11 @@
 """Main client for Megaplan SDK."""
 
 import asyncio
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Iterable
+from itertools import islice
 from types import TracebackType
 from typing import Any, Literal
+from urllib.parse import unquote
 
 from pydantic import BaseModel
 
@@ -300,6 +302,44 @@ class MegaplanClient:
             [200, 200]
         """
         return await self.deals._bulk_calls(calls)
+
+    async def iter_bulk_get(
+        self, paths: Iterable[str], *, batch_size: int = 10
+    ) -> AsyncIterator[BulkCallResult]:
+        """Read API paths in sequential batches, yielding per-call statuses in input order.
+
+        A short or oversized response raises MegaplanError before yielding that batch.
+        Results from earlier batches have already been delivered.
+        """
+        if type(batch_size) is not int or batch_size < 1:
+            raise ValueError("batch_size must be a positive integer")
+        if isinstance(paths, str):
+            raise ValueError("Expected an iterable of API paths")
+        iterator = iter(paths)
+        while batch := list(islice(iterator, batch_size)):
+            for path in batch:
+                if not isinstance(path, str) or not path.startswith("/api/v3/"):
+                    raise ValueError("Expected a local /api/v3/ path")
+                segments = path.partition("?")[0].split("/")[3:]
+                if (
+                    "#" in path
+                    or not path.isprintable()
+                    or any(
+                        not part
+                        or part in {".", ".."}
+                        or not part.isprintable()
+                        or any(c in part for c in "/\\%?#")
+                        for part in map(unquote, segments)
+                    )
+                ):
+                    raise ValueError("Invalid API path")
+            results = await self.bulk([{"method": "GET", "url": path} for path in batch])
+            if len(results) != len(batch):
+                raise MegaplanError(
+                    f"Bulk response length mismatch: expected {len(batch)}, got {len(results)}"
+                )
+            for result in results:
+                yield result
 
     async def get_entities_by_links(
         self,

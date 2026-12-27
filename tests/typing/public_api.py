@@ -1,9 +1,11 @@
 """Static checks against an installed wheel, including dynamically bound ID keywords."""
 
+from collections.abc import AsyncIterator
 from typing import Any, assert_type
 
 from megaplan_sdk import (
     CLEAR,
+    BulkCallResult,
     CalculatedField,
     Consignment,
     Contractor,
@@ -79,3 +81,4 @@ async def check_public_api(client: MegaplanClient) -> None:
     await client.todos.get_history(todo_id=1)
     async for _ in client.deals.iterate_history(deal_id=1):
         pass
+    assert_type(client.iter_bulk_get([]), AsyncIterator[BulkCallResult])
