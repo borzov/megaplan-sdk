@@ -147,6 +147,8 @@ async def test_invalid_selection_never_sends(sdk, megaplan_api):
     ma = sdk.mass_actions
     for action in (
         ma.edit_field([], field="name", value="x"),
+        ma.edit_field([task(1)], field="name", value=" "),
+        ma.append_collection([task(1)], field="auditors", values=[DEAL]),
         ma.edit_field([task(1)], field=" ", value="x"),
         ma.edit_field([EMPLOYEE], field="name", value="x"),
         ma.append_collection([task(1)], field="name", values=[EMPLOYEE]),
@@ -174,6 +176,9 @@ async def test_mass_action_custom_field(sdk, megaplan_api):
 
 
 async def test_mass_action_program_guard(sdk, megaplan_api):
+    megaplan_api.get("deal/3", data=dict(DEAL, id=3))
+    with pytest.raises(ValueError, match="determine"):
+        await sdk.mass_actions.change_program_state([3], state_id=5)
     for i in (4, 5):
         megaplan_api.get(f"deal/{i}", data=dict(DEAL, id=i, program=dict(PROGRAM, id=i)))
     with pytest.raises(ValueError):
@@ -260,3 +265,60 @@ async def test_mass_action_rejected_token_refresh(megaplan_api, auth_response):
         report = await api.mass_actions.edit_field([task(1)], field="name", value="x")
     assert report.items[0].is_succeed is True
     assert token.call_count == 1 and route.call_count == 2
+
+
+@pytest.mark.parametrize("ids", [b"42", bytearray(b"42"), memoryview(b"42"), {42: False}, {42}])
+async def test_deal_ids_require_an_explicit_sequence(sdk, megaplan_api, ids):
+    with pytest.raises(ValueError):
+        await sdk.mass_actions.apply_trigger(ids, trigger_id=6)
+    with pytest.raises(ValueError):
+        await sdk.mass_actions.change_program_state(ids, state_id=5)
+    assert not megaplan_api.router.calls
+
+
+@pytest.mark.parametrize(
+    "kind,value",
+    [
+        ("FutureField", {}),
+        ("ExternalSourceField", ""),
+        ("RefLinkField", task(True)),
+        ("ResourceField", {}),
+    ],
+)
+async def test_reject_unverified_mass_field_formats(sdk, megaplan_api, kind, value):
+    megaplan_api.get(
+        "task/extraFields",
+        data=[{"id": "12", "name": "CustomA", "contentType": kind, "isRequired": True}],
+    )
+    route = megaplan_api.post("massAction", data=[])
+    with pytest.raises(ValueError):
+        await sdk.mass_actions.edit_field([task(1)], field="CustomA", value=value)
+    assert not route.called
+
+
+@pytest.mark.parametrize(
+    "kind,value",
+    [
+        ("IntegerField", 1),
+        ("BigIntField", 10000000000),
+        ("BoolField", False),
+        ("RatingField", 2),
+        ("FloatField", 0.5),
+        ("EnumField", "blue"),
+    ],
+)
+async def test_mass_field_scalar_formats(sdk, megaplan_api, kind, value):
+    megaplan_api.get(
+        "task/extraFields",
+        data=[{"id": "12", "name": "CustomA", "contentType": kind, "enumValues": ["blue"]}],
+    )
+    route = megaplan_api.post("massAction", data=[])
+    await sdk.mass_actions.edit_field([task(1)], field="CustomA", value=value)
+    assert json.loads(route.calls[0].request.content)["value"] == value
+
+
+def test_bare_card_conflicts_with_explicit_result():
+    data = [task("7"), result(7, True)]
+    report = MassActionReport.from_payload(_targets([task(7)]), data)
+    assert report.items[0].is_succeed is None
+    assert report.unmatched == data

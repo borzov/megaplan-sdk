@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from megaplan_sdk.cache import EntityCache, invalidate_after_write
-from megaplan_sdk.extra_fields import prepare_extra_fields_patch
+from megaplan_sdk.extra_fields import ExtraFieldSchema, prepare_extra_fields_patch
 from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.models.base import BaseEntity
 from megaplan_sdk.models.mass_actions import MassActionReport, _targets
@@ -25,6 +25,8 @@ def _selection(targets: _Targets) -> list[BaseEntity]:
 
 
 def _deal_refs(ids: Sequence[int]) -> list[BaseEntity]:
+    if not isinstance(ids, Sequence) or isinstance(ids, (bytes, bytearray, memoryview)):
+        raise ValueError("Expected a sequence of deal IDs")
     return _targets([{"contentType": "Deal", "id": positive_id(i)} for i in ids])
 
 
@@ -83,7 +85,19 @@ class MassActionsResource(BaseResource):
                 schema = await self._deals._load_deal_schema(program_id)
             else:
                 schema = await self._collection(f"/api/v3/{kind.lower()}/extraFields", ExtraField)
-            value = prepare_extra_fields_patch({field: value}, schema)[field]
+            indexed = ExtraFieldSchema(schema)
+            definition = indexed.get(field)
+            if definition.is_multi_value or definition.content_type not in {
+                "StringField",
+                "EnumField",
+                "IntegerField",
+                "BigIntField",
+                "BoolField",
+                "RatingField",
+                "FloatField",
+            }:
+                raise ValueError("Unsupported mass action field format")
+            value = prepare_extra_fields_patch({field: value}, indexed)[field]
         return await self._execute(
             refs, {"contentType": "MassActionEditField", "field": field, "value": value}
         )

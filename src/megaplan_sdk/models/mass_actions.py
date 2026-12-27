@@ -67,7 +67,8 @@ class MassActionReport(BaseModel):
             raise MegaplanError("Expected a list of mass action results")
         items = [MassActionResult(entity=entity) for entity in entities]
         by_key = {(item.entity.content_type, item.entity.id): item for item in items}
-        keys = [_key(row.get("entity")) for row in data]
+        # A bare card also counts as a response, but cannot confirm success.
+        keys = [_key(row.get("entity")) or _key(row) for row in data]
         counts = Counter(keys)
         unmatched = []
         for key, row in zip(keys, data, strict=True):
