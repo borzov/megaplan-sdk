@@ -69,11 +69,12 @@ class BulkCallResult(BaseModel):
     def from_payload(cls, payload: dict[str, Any]) -> "BulkCallResult":
         """Build a result from one element of the batch response."""
         meta = payload.get("meta") or {}
+        pagination = meta.get("pagination")
         return cls(
             status=int(meta.get("status", 200)),
             errors=list(meta.get("errors") or []),
             data=payload.get("data"),
-            pagination=meta.get("pagination"),
+            pagination=None if pagination == [] else pagination,
         )
 
 

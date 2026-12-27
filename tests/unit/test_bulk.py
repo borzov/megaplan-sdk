@@ -201,3 +201,28 @@ async def test_employee_reads_limit_simultaneous_requests(client, megaplan_api):
     result = await client.get_entities_by_links(links)
     assert len(result.items) == 26
     assert 1 < peak <= 8
+
+
+async def test_bulk_card_list_error_and_duplicate(client, megaplan_api):
+    card = {"meta": {"status": 200, "pagination": []}, "data": {"id": "8"}}
+    page = {"meta": {"status": 200, "pagination": {"count": 5}}, "data": []}
+    megaplan_api.post("bulk", data=[card, page, NOT_FOUND, card])
+    paths = ["programTrigger/8", "program/1/triggers", "programTrigger/0", "programTrigger/8"]
+    results = await client.bulk([{"method": "GET", "url": f"/api/v3/{p}"} for p in paths])
+    assert [r.status for r in results] == [200, 200, 404, 200]
+    assert [r.pagination for r in results] == [None, {"count": 5}, None, None]
+    assert results[0].data == results[3].data
+    assert not results[2].is_success and results[2].errors
+
+
+def test_bulk_pagination_only_normalizes_empty_list():
+    from pydantic import ValidationError
+
+    from megaplan_sdk.models.bulk import BulkCallResult
+
+    payload = {"meta": {"pagination": []}}
+    assert BulkCallResult.from_payload(payload).pagination is None
+    assert payload["meta"]["pagination"] == []
+    assert BulkCallResult.from_payload({"meta": {"pagination": {}}}).pagination == {}
+    with pytest.raises(ValidationError):
+        BulkCallResult.from_payload({"meta": {"pagination": [1]}})
