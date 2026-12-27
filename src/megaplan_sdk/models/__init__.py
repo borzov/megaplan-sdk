@@ -24,6 +24,7 @@ from megaplan_sdk.models.knowledge import (
     KnowledgeBase,
     KnowledgeSectionWithArticles,
 )
+from megaplan_sdk.models.mass_actions import MassActionReport, MassActionResult
 from megaplan_sdk.models.participant import Participant, parse_participant, parse_participants
 from megaplan_sdk.models.payer import Country, Payer, PayerCreate, PayerPatch
 from megaplan_sdk.models.program import (
@@ -52,6 +53,8 @@ __all__ = [
     "BaseEntity",
     "Country",
     "Program",
+    "MassActionReport",
+    "MassActionResult",
     "ProgramTrigger",
     "TriggerLog",
     "TriggerLogSet",

@@ -207,7 +207,7 @@ def invalidate_after_write(cache: EntityCache | None, *paths: str) -> Iterator[N
             types = set()
             for path in paths:
                 parts = path.partition("?")[0].strip("/").split("/")
-                if parts[-1] == "bulk":
+                if parts[-1] in {"bulk", "massAction"}:
                     cache.clear()
                     break
                 for part in parts:

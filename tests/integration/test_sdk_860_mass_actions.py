@@ -59,3 +59,15 @@ async def test_raw_mass_action_partial_result(megaplan_api, stand):
     assert route.call_count == 1
     assert names == {1: "updated", 2: "second", 3: "control"}
     assert [row["isSucceed"] for row in response["data"]] == [False, True]
+
+
+async def test_sdk_mass_action_partial_result(megaplan_api, stand):
+    route, names = stand
+    async with MegaplanClient(
+        megaplan_api.base_url, access_token="dummy", enable_cache=False
+    ) as sdk:
+        report = await sdk.mass_actions.edit_field(TARGETS, field="name", value="updated")
+    assert route.call_count == 1
+    assert names == {1: "updated", 2: "second", 3: "control"}
+    assert [row.is_succeed for row in report.items] == [True, False]
+    assert report.items[1].message == "denied"

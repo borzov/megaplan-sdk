@@ -1,8 +1,11 @@
 """Mass action targets and per-entity outcomes."""
 
+import json
+
+import httpx
 import pytest
 
-from megaplan_sdk import MegaplanError
+from megaplan_sdk import MegaplanClient, MegaplanError
 from megaplan_sdk.models.base import BaseEntity
 from megaplan_sdk.models.mass_actions import MassActionReport, _targets
 
@@ -83,3 +86,177 @@ def test_mass_action_invalid_targets(bad):
 def test_mass_action_targets_strip_models():
     obj = BaseEntity(**task(7), name="ignore", filter={"ignore": True})
     assert _targets([obj])[0].model_dump(by_alias=True, exclude_none=True) == task(7)
+
+
+@pytest.fixture
+async def sdk(megaplan_api):
+    async with MegaplanClient(megaplan_api.base_url, access_token="dummy") as client:
+        yield client
+
+
+EMPLOYEE = {"contentType": "Employee", "id": 3}
+DEAL = {"contentType": "Deal", "id": 4}
+STATE = {"contentType": "ProgramState", "id": 5}
+TRIGGER = {"contentType": "ProgramTrigger", "id": 6}
+PROGRAM = {"contentType": "Program", "id": 7}
+
+
+@pytest.mark.parametrize(
+    "method,kind,kwargs,extra",
+    [
+        ("edit_field", "EditField", dict(field="name", value="x"), dict(field="name", value="x")),
+        (
+            "append_collection",
+            "AppendCollection",
+            dict(field="auditors", values=[EMPLOYEE]),
+            dict(field="auditors", value=[EMPLOYEE]),
+        ),
+        (
+            "subtract_collection",
+            "SubtractCollection",
+            dict(field="executors", values=[EMPLOYEE]),
+            dict(field="executors", value=[EMPLOYEE]),
+        ),
+        ("link_entities", "LinkEntities", dict(subject=DEAL), dict(subject=DEAL)),
+        ("unlink_entities", "UnlinkEntities", dict(subject=DEAL), dict(subject=DEAL)),
+        ("change_program_state", "ChangeProgramState", dict(state_id=5), dict(state=STATE)),
+        ("apply_trigger", "ApplyTrigger", dict(trigger_id=6), dict(trigger=TRIGGER)),
+    ],
+)
+async def test_mass_action_request(sdk, megaplan_api, method, kind, kwargs, extra):
+    route = megaplan_api.post("massAction", data=[])
+    deals = method in ("change_program_state", "apply_trigger")
+    if deals:
+        megaplan_api.get("deal/4", data=dict(DEAL, program=PROGRAM))
+        megaplan_api.get("program/7/commonPossibleStatusesTo", data=[STATE])
+        megaplan_api.get(
+            "programTrigger/6", data=dict(TRIGGER, enabled=True, paramsRequiredOperations=[])
+        )
+        megaplan_api.get("deal/4/possibleTriggers", data=[dict(TRIGGER, enabled=True)])
+    report = await getattr(sdk.mass_actions, method)([4] if deals else [task("1")], **kwargs)
+    assert route.call_count == 1
+    assert json.loads(route.calls[0].request.content) == {
+        "contentType": "MassAction" + kind,
+        "entities": [DEAL if deals else task(1)],
+        **extra,
+    }
+    assert report.items[0].is_succeed is None
+
+
+async def test_invalid_selection_never_sends(sdk, megaplan_api):
+    ma = sdk.mass_actions
+    for action in (
+        ma.edit_field([], field="name", value="x"),
+        ma.edit_field([task(1)], field=" ", value="x"),
+        ma.edit_field([EMPLOYEE], field="name", value="x"),
+        ma.append_collection([task(1)], field="name", values=[EMPLOYEE]),
+        ma.subtract_collection([task(1)], field="auditors", values=[]),
+        ma.link_entities([task(1)], subject=task(1)),
+        ma.unlink_entities([task(1)], subject=dict(DEAL, query="x")),
+        ma.apply_trigger([4, 4], trigger_id=6),
+        ma.apply_trigger([4], trigger_id=True),
+        ma.change_program_state([False], state_id=5),
+    ):
+        with pytest.raises(ValueError):
+            await action
+    assert not megaplan_api.router.calls
+
+
+async def test_mass_action_custom_field(sdk, megaplan_api):
+    f = {"id": "12", "name": "CustomA", "contentType": "StringField", "isRequired": True}
+    megaplan_api.get("task/extraFields", data=[f])
+    route = megaplan_api.post("massAction", data=[result(1, True)])
+    for value in (None, "", 42):
+        with pytest.raises(ValueError):
+            await sdk.mass_actions.edit_field([task(1)], field="CustomA", value=value)
+    await sdk.mass_actions.edit_field([task(1)], field="CustomA", value="valid")
+    assert route.call_count == 1 and json.loads(route.calls[0].request.content)["value"] == "valid"
+
+
+async def test_mass_action_program_guard(sdk, megaplan_api):
+    for i in (4, 5):
+        megaplan_api.get(f"deal/{i}", data=dict(DEAL, id=i, program=dict(PROGRAM, id=i)))
+    with pytest.raises(ValueError):
+        await sdk.mass_actions.change_program_state([4, 5], state_id=5)
+    megaplan_api.get("program/4/commonPossibleStatusesTo", data=[])
+    with pytest.raises(ValueError):
+        await sdk.mass_actions.change_program_state([4], state_id=5)
+    assert all(c.request.method == "GET" for c in megaplan_api.router.calls)
+
+
+@pytest.mark.parametrize("needs_params", [True, False])
+async def test_mass_action_trigger_guard(sdk, megaplan_api, needs_params):
+    megaplan_api.get(
+        "programTrigger/6",
+        data=dict(TRIGGER, enabled=True, paramsRequiredOperationsCount=int(needs_params)),
+    )
+    megaplan_api.get("deal/4/possibleTriggers", data=[dict(TRIGGER, enabled=True)])
+    megaplan_api.get("deal/5/possibleTriggers", data=[])
+    with pytest.raises(ValueError):
+        await sdk.mass_actions.apply_trigger([4] if needs_params else [4, 5], trigger_id=6)
+    assert all(c.request.method == "GET" for c in megaplan_api.router.calls)
+
+
+@pytest.mark.parametrize("error", [429, 500, "timeout", "bad-json", "partial", 401])
+async def test_mass_action_no_replay_and_cache(sdk, megaplan_api, error):
+    route = megaplan_api.post("massAction", data=[result(1, False)])
+    sdk._cache.set("Task", 1, task(1))
+    sdk._cache.set("ExtraField", "task", ["schema"])
+    if error == "timeout":
+        route.mock(side_effect=httpx.ReadTimeout("timeout"))
+    elif error == "bad-json":
+        route.mock(return_value=httpx.Response(200, text="{"))
+    elif isinstance(error, int):
+        route.mock(return_value=httpx.Response(error, json={"meta": {"status": error}}))
+    call = sdk.mass_actions.edit_field([task(1)], field="name", value="changed")
+    if error == "partial":
+        assert (await call).items[0].is_succeed is False
+    else:
+        with pytest.raises((MegaplanError, httpx.ReadTimeout, json.JSONDecodeError)):
+            await call
+    assert route.call_count == 1
+    assert sdk._cache.get("Task", 1) is sdk._cache.get("ExtraField", "task") is None
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+async def test_mass_action_indirect_cache(sdk, megaplan_api, bulk):
+    sdk._cache.set("Deal", 1, DEAL)
+    path = "/api/v3/massAction"
+    if bulk:
+        megaplan_api.post("bulk", data=[{"meta": {"status": 200}, "data": []}])
+        await sdk.bulk([{"method": "POST", "url": path}])
+    else:
+        megaplan_api.post("massAction", data=[])
+        await sdk.raw("POST", path)
+    assert sdk._cache.get("Deal", 1) is None
+
+
+async def test_mass_action_deal_schema_and_editability(sdk, megaplan_api):
+    field = {"id": "12", "name": "CustomA", "contentType": "StringField", "isRequired": True}
+    megaplan_api.get("deal/4", data=dict(DEAL, program=PROGRAM, editableFields=["CustomA"]))
+    megaplan_api.get("deal/5", data=dict(DEAL, id=5, program=PROGRAM, editableFields=[]))
+    megaplan_api.get("deal/extraFields", data=[])
+    megaplan_api.get("program/7/fields", data=[field])
+    route = megaplan_api.post("massAction", data=[])
+    with pytest.raises(ValueError, match="editable"):
+        await sdk.mass_actions.edit_field([DEAL, dict(DEAL, id=5)], field="CustomA", value="x")
+    with pytest.raises(ValueError, match="required"):
+        await sdk.mass_actions.edit_field([DEAL], field="CustomA", value=None)
+    await sdk.mass_actions.edit_field([DEAL], field="CustomA", value="y")
+    assert route.call_count == 1
+
+
+async def test_mass_action_rejected_token_refresh(megaplan_api, auth_response):
+    token = megaplan_api.post("auth/access_token", json=auth_response)
+    route = megaplan_api.post("massAction").mock(
+        side_effect=[
+            httpx.Response(401, json={"meta": {"status": 401}}),
+            httpx.Response(200, json={"data": [result(1, True)]}),
+        ]
+    )
+    async with MegaplanClient(
+        megaplan_api.base_url, access_token="old", refresh_token="dummy"
+    ) as api:
+        report = await api.mass_actions.edit_field([task(1)], field="name", value="x")
+    assert report.items[0].is_succeed is True
+    assert token.call_count == 1 and route.call_count == 2

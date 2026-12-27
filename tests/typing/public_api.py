@@ -20,6 +20,7 @@ from megaplan_sdk import (
     FinRealAccount,
     Invoice,
     InvoiceTemplate,
+    MassActionReport,
     MegaplanClient,
     Offer,
     OfferCategory,
@@ -86,3 +87,4 @@ async def check_public_api(client: MegaplanClient) -> None:
     assert_type(client.iter_bulk_get([]), AsyncIterator[BulkCallResult])
     assert_type(await client.programs.get_trigger(1), ProgramTrigger)
     assert_type(await client.programs.get_trigger_log_set(2), TriggerLogSet)
+    assert_type(await client.mass_actions.apply_trigger([1], trigger_id=2), MassActionReport)

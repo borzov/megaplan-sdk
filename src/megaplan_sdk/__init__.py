@@ -74,6 +74,7 @@ from megaplan_sdk.models.knowledge import (
     KnowledgeBase,
     KnowledgeSectionWithArticles,
 )
+from megaplan_sdk.models.mass_actions import MassActionReport, MassActionResult
 from megaplan_sdk.models.milestone import Milestone
 from megaplan_sdk.models.notification import (
     Notification,
@@ -109,6 +110,7 @@ from megaplan_sdk.resources.extra_fields import ExtraFieldsResource
 from megaplan_sdk.resources.filters import FiltersResource
 from megaplan_sdk.resources.finance import FinAccountsResource, FinOperationsResource
 from megaplan_sdk.resources.invoices import InvoicesResource
+from megaplan_sdk.resources.mass_actions import MassActionsResource
 from megaplan_sdk.resources.offers import OffersResource
 from megaplan_sdk.resources.payers import PayersResource
 from megaplan_sdk.resources.programs import ProgramsResource
@@ -167,6 +169,8 @@ __all__ = [
     "ContractorHuman",
     "Country",
     "Program",
+    "MassActionReport",
+    "MassActionResult",
     "ProgramTrigger",
     "TriggerLog",
     "TriggerLogSet",
@@ -185,6 +189,7 @@ __all__ = [
     "OffersResource",
     "InvoicesResource",
     "ProgramsResource",
+    "MassActionsResource",
     "ExtraFieldsResource",
     "PayersResource",
     "ContactInfo",

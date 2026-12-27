@@ -32,6 +32,7 @@ from megaplan_sdk.resources.finance import FinAccountsResource, FinOperationsRes
 from megaplan_sdk.resources.invoices import InvoicesResource
 from megaplan_sdk.resources.knowledge_article import KnowledgeArticleResource
 from megaplan_sdk.resources.knowledge_base import KnowledgeBaseResource
+from megaplan_sdk.resources.mass_actions import MassActionsResource
 from megaplan_sdk.resources.notifications import NotificationsResource
 from megaplan_sdk.resources.offers import OffersResource
 from megaplan_sdk.resources.payers import PayersResource
@@ -171,6 +172,9 @@ class MegaplanClient:
             cache=self._cache,
             default_comments_limit=default_comments_limit,
             default_history_limit=default_history_limit,
+        )
+        self.mass_actions = MassActionsResource(
+            self._http, self.deals, self.programs, cache=self._cache
         )
         self.comments = CommentsResource(self._http, cache=self._cache)
         self.contractors = ContractorsResource(self._http, cache=self._cache)

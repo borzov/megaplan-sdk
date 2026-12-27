@@ -61,9 +61,7 @@ class MassActionReport(BaseModel):
     unmatched: list[dict[str, Any]]
 
     @classmethod
-    def from_payload(
-        cls, entities: list[BaseEntity], data: list[dict[str, Any]]
-    ) -> "MassActionReport":
+    def from_payload(cls, entities: list[BaseEntity], data: object) -> "MassActionReport":
         """Only an explicit, unique result can confirm success or failure."""
         if not isinstance(data, list) or any(not isinstance(row, dict) for row in data):
             raise MegaplanError("Expected a list of mass action results")
