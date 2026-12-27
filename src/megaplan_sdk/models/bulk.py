@@ -47,7 +47,7 @@ class BulkCallResult(BaseModel):
     untouched, so results must be handled per element, not per batch.
 
     Attributes:
-        status: HTTP-like status of this call.
+        status: HTTP-like status of this call, or 0 if absent.
         errors: Server errors for this call, if any.
         data: Payload the call returned.
         pagination: Pagination block, for list calls.
@@ -63,7 +63,7 @@ class BulkCallResult(BaseModel):
     @property
     def is_success(self) -> bool:
         """Whether this call succeeded."""
-        return self.status == 200
+        return self.status == 200 and not self.errors
 
     @classmethod
     def from_payload(cls, payload: dict[str, Any]) -> "BulkCallResult":
@@ -71,7 +71,7 @@ class BulkCallResult(BaseModel):
         meta = payload.get("meta") or {}
         pagination = meta.get("pagination")
         return cls(
-            status=int(meta.get("status", 200)),
+            status=meta.get("status") or 0,
             errors=list(meta.get("errors") or []),
             data=payload.get("data"),
             pagination=None if pagination == [] else pagination,

@@ -776,12 +776,12 @@ class DealsResource(_ExtraFieldValuesMixin, BaseResource, FullDetailsMixin):
         )
         linked: dict[int, builtins.list[Deal]] = {}
         for deal_id, result in zip(deal_ids, results, strict=False):
-            if not result.is_success:
+            if not result.is_success or not isinstance(result.data, list):
                 logger.warning(
-                    f"bulk linkedDeals for deal {deal_id} returned {result.status}; skipped"
+                    f"Invalid linkedDeals response for deal {deal_id} (status {result.status})"
                 )
                 continue
-            linked[deal_id] = [Deal(**item) for item in result.data or []]
+            linked[deal_id] = [Deal(**item) for item in result.data]
         return linked
 
     async def get_based_on_linked_deals(self, deal_id: int) -> builtins.list[int]:

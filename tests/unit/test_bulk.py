@@ -285,3 +285,35 @@ async def test_iter_bulk_get_short_response(megaplan_api, client, count):
     with pytest.raises(MegaplanError, match=f"expected 1.*got {count}"):
         await anext(stream)
     assert route.call_count == 2
+
+
+@pytest.mark.parametrize("status", [None, 200, 403])
+async def test_bulk_errors_are_not_empty_links(client, megaplan_api, status):
+    meta = {"errors": [{"message": "denied"}]}
+    if status is not None:
+        meta["status"] = status
+    megaplan_api.post("bulk", data=[{"meta": meta, "data": None}, LINKED_219])
+    failed, empty = await client.bulk(
+        [{"method": "GET", "url": f"/api/v3/deal/{i}/linkedDeals"} for i in (1, 2)]
+    )
+    assert not failed.is_success
+    assert failed.errors == meta["errors"]
+    assert failed.status == (status if status is not None else 0)
+    assert empty.is_success and empty.data == []
+    assert await client.deals.get_linked_deals_many([1, 2]) == {2: []}
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {"meta": {"status": 200}, "data": None},
+        {"meta": {"status": 200}},
+        {"meta": {"status": 200}, "data": {}},
+        {"data": []},
+    ],
+)
+async def test_unconfirmed_links_are_omitted(client, megaplan_api, row):
+    megaplan_api.post("bulk", data=[row, LINKED_86])
+    links = await client.deals.get_linked_deals_many([1, 2])
+    assert 1 not in links
+    assert links[2][0].id == 219
