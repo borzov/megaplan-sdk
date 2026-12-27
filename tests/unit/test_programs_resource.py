@@ -133,3 +133,50 @@ async def test_program_cursor_and_filters_survive_server_page_cap(sdk, megaplan_
     first, second = [query(call.request) for call in route.calls]
     assert first["withPossibleActions"] == ["can_export"] and first["withInactivePrograms"]
     assert second == {**first, "pageAfter": {"contentType": "Program", "id": "1"}}
+
+
+async def test_trigger_card_and_log_set(sdk, megaplan_api):
+    trigger = dict(
+        TRIGGER,
+        enabled=False,
+        operations=[{"x": 1}],
+        operationsCount=1,
+        paramsRequiredOperations=[],
+        params="{}",
+        rule={"foo": True},
+        future=42,
+    )
+    megaplan_api.get("programTrigger/8", data=trigger)
+    card = await sdk.programs.get_trigger(trigger_id=8)
+    assert card.id == 8 and card.enabled is False and card.model_extra["future"] == 42
+    assert card.operations == [{"x": 1}] and card.operations_count == 1
+    assert card.params_required_operations == [] and card.params == "{}"
+    time = {"contentType": "DateTime", "value": "2026-12-27T00:00:00Z"}
+    rows = [
+        {"id": "1", "trigger": TRIGGER, "startTime": time, "finishTime": time},
+        {"id": "2", "operationLogs": [{"unknown": "value"}]},
+    ]
+    megaplan_api.get(
+        "triggerLogSet/17", data={"id": "17", "rows": rows, "rowsCount": 2, "timeCreated": time}
+    )
+    log = await sdk.programs.get_trigger_log_set(log_set_id=17)
+    assert len(log.rows) == log.rows_count == 2 and log.id == 17
+    assert log.rows[0].finish_time == log.time_created == log.rows[0].start_time
+    assert log.rows[0].trigger.enabled is None
+    assert log.rows[1].finish_time is None and log.rows[1].operation_logs == [{"unknown": "value"}]
+
+
+@pytest.mark.parametrize(
+    "method,path", [("get_trigger", "programTrigger"), ("get_trigger_log_set", "triggerLogSet")]
+)
+async def test_trigger_errors(sdk, megaplan_api, method, path):
+    from megaplan_sdk import AuthorizationError, NotFoundError
+
+    get = getattr(sdk.programs, method)
+    for invalid in (0, -1, True):
+        with pytest.raises(ValueError):
+            await get(invalid)
+    for status, error in [(403, AuthorizationError), (404, NotFoundError)]:
+        megaplan_api.get(f"{path}/{status}", status=status)
+        with pytest.raises(error):
+            await get(status)

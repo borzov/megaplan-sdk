@@ -117,6 +117,18 @@ class ProgramTrigger(BaseEntity):
     type: str | None = None
     program: BaseEntity | None = None
     possible_operations: list[str] | None = Field(None, alias="possibleOperations")
+    enabled: bool | None = None
+    params: str | None = None
+    reasons: list[str] | None = None
+    rule: dict[str, Any] | None = None
+    operations: list[dict[str, Any]] | None = None
+    operations_count: int | None = Field(None, alias="operationsCount")
+    params_required_operations: list[dict[str, Any]] | None = Field(
+        None, alias="paramsRequiredOperations"
+    )
+    params_required_operations_count: int | None = Field(
+        None, alias="paramsRequiredOperationsCount"
+    )
 
 
 class PreparedDeal(BaseModel):

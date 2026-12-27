@@ -8,8 +8,8 @@ from typing import Any
 from urllib.parse import quote
 
 from megaplan_sdk.models.deal import ProgramState
-from megaplan_sdk.models.program import ExtraField, Program, ProgramTrigger
-from megaplan_sdk.resources.base import BaseResource
+from megaplan_sdk.models.program import ExtraField, Program, ProgramTrigger, TriggerLogSet
+from megaplan_sdk.resources.base import BaseResource, positive_id
 
 
 class ProgramsResource(BaseResource):
@@ -93,6 +93,14 @@ class ProgramsResource(BaseResource):
             ProgramTrigger,
             {"type": trigger_type} if trigger_type is not None else None,
         )
+
+    async def get_trigger(self, trigger_id: int) -> ProgramTrigger:
+        """Get a full trigger card including operations and rules."""
+        return await self._get_entity("programTrigger", positive_id(trigger_id), ProgramTrigger)
+
+    async def get_trigger_log_set(self, log_set_id: int) -> TriggerLogSet:
+        """Read a log set by its own ID, independent of the trigger ID."""
+        return await self._get_entity("triggerLogSet", positive_id(log_set_id), TriggerLogSet)
 
     async def get_states(self, program_id: int) -> builtins.list[ProgramState]:
         """List program states."""

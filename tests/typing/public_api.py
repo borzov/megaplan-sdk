@@ -26,6 +26,8 @@ from megaplan_sdk import (
     OfferRow,
     Payer,
     Program,
+    ProgramTrigger,
+    TriggerLogSet,
     Project,
     Warehouse,
     WarehouseBalance,
@@ -82,3 +84,5 @@ async def check_public_api(client: MegaplanClient) -> None:
     async for _ in client.deals.iterate_history(deal_id=1):
         pass
     assert_type(client.iter_bulk_get([]), AsyncIterator[BulkCallResult])
+    assert_type(await client.programs.get_trigger(1), ProgramTrigger)
+    assert_type(await client.programs.get_trigger_log_set(2), TriggerLogSet)

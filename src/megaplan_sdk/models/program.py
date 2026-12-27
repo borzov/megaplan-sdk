@@ -6,6 +6,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from megaplan_sdk.models.base import BaseEntity
+from megaplan_sdk.models.common import DateTime
 from megaplan_sdk.models.deal import ProgramState
 from megaplan_sdk.models.deal import ProgramTrigger as ProgramTrigger
 
@@ -91,3 +92,25 @@ class Program(BaseEntity):
     triggers: list[ProgramTrigger] | None = None
     transitions: list[BaseEntity] | None = None
     possible_actions: list[str] | None = Field(None, alias="possibleActions")
+
+
+class TriggerLog(BaseEntity):
+    """One trigger execution, possibly still in progress."""
+
+    content_type: str = Field("TriggerLog", alias="contentType")
+    trigger: ProgramTrigger | None = None
+    start_time: DateTime | None = Field(None, alias="startTime")
+    finish_time: DateTime | None = Field(None, alias="finishTime")
+    message: str | None = None
+    operation_logs: list[dict[str, Any]] | None = Field(None, alias="operationLogs")
+
+
+class TriggerLogSet(BaseEntity):
+    """Execution history addressed by a log set ID."""
+
+    content_type: str = Field("TriggerLogSet", alias="contentType")
+    result: str | None = None
+    message: str | None = None
+    rows: list[TriggerLog] | None = None
+    rows_count: int | None = Field(None, alias="rowsCount")
+    time_created: DateTime | None = Field(None, alias="timeCreated")

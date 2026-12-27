@@ -32,6 +32,8 @@ from megaplan_sdk.models.program import (
     FieldSetting,
     Program,
     ProgramTrigger,
+    TriggerLog,
+    TriggerLogSet,
 )
 from megaplan_sdk.models.project import Project, ProjectFilter
 from megaplan_sdk.models.stock import (
@@ -51,6 +53,8 @@ __all__ = [
     "Country",
     "Program",
     "ProgramTrigger",
+    "TriggerLog",
+    "TriggerLogSet",
     "ExtraField",
     "FieldSetting",
     "CalculatedField",
