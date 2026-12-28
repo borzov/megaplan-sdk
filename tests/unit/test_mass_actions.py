@@ -341,3 +341,116 @@ async def test_model_id_retains_numeric_strings(sdk, megaplan_api, valid_id):
     target = BaseEntity(contentType="Task", id=valid_id)
     await sdk.mass_actions.edit_field([target], field="name", value="updated")
     assert json.loads(route.calls[0].request.content)["entities"] == [task(1)]
+
+
+PROJECT = {"contentType": "Project", "id": 2}
+OFFER = {"contentType": "Offer", "id": 5}
+
+
+@pytest.mark.parametrize(
+    "target,method,kwargs,kind,fields",
+    [
+        (task(1), "do_action", {"action": "act_done"}, "DoAction", {"value": "act_done"}),
+        (PROJECT, "do_action", {"action": "act_pause"}, "DoAction", {"value": "act_pause"}),
+        (
+            DEAL,
+            "entities_to_filters",
+            {"filter_ids": [7, "saved"], "mode": "exclude"},
+            "EntitiesToFilters",
+            {
+                "mode": "exclude",
+                "toFilters": [
+                    {"contentType": "TradeFilter", "id": "7"},
+                    {"contentType": "TradeFilter", "id": "saved"},
+                ],
+            },
+        ),
+        (
+            task(1),
+            "entities_to_filters",
+            {"filter_ids": ["12"], "mode": "include"},
+            "EntitiesToFilters",
+            {"mode": "include", "toFilters": [{"contentType": "TaskFilter", "id": "12"}]},
+        ),
+        (
+            OFFER,
+            "create_consignment",
+            {"type": "income", "warehouse_id": 8},
+            "CreateConsignment",
+            {"type": "income", "warehouse": {"contentType": "Warehouse", "id": 8}},
+        ),
+        (
+            OFFER,
+            "create_consignment",
+            {"type": "expense", "warehouse_id": 8, "consignment_id": 2},
+            "CreateConsignment",
+            {
+                "type": "expense",
+                "warehouse": {"contentType": "Warehouse", "id": 8},
+                "consignment": {"contentType": "Consignment", "id": 2},
+            },
+        ),
+    ],
+)
+async def test_remaining_actions(sdk, megaplan_api, target, method, kwargs, kind, fields):
+    other = {"contentType": "Consignment", "id": "99"}
+    route = megaplan_api.post("massAction", data=[other])
+    report = await getattr(sdk.mass_actions, method)([target], **kwargs)
+    assert route.call_count == 1
+    assert json.loads(route.calls[0].request.content) == {
+        "contentType": "MassAction" + kind,
+        "entities": [target],
+        **fields,
+    }
+    assert report.unmatched == [other] and report.items[0].is_succeed is None
+
+
+@pytest.mark.parametrize("mode", ["only_fake_drop", "default_drop", "force_drop"])
+async def test_delete_requires_explicit_mode_and_confirmation(sdk, megaplan_api, mode):
+    route = megaplan_api.post("massAction", data=[result(1, True)])
+    report = await sdk.mass_actions.delete([task(1), task(2)], mode=mode, confirm=True)
+    assert json.loads(route.calls[0].request.content) == {
+        "contentType": "MassActionDelete",
+        "entities": [task(1), task(2)],
+        "deleteRequest": {"contentType": "DeleteActionRequest", "mode": mode},
+    }
+    assert [r.is_succeed for r in report.items] == [True, None]
+
+
+@pytest.mark.parametrize(
+    "target,method,kwargs",
+    [
+        (task(1), "do_action", {"action": "act_delete"}),
+        (PROJECT, "do_action", {"action": "act_accept_task"}),
+        (DEAL, "do_action", {"action": "act_done"}),
+        (task(1), "do_action", {"action": " "}),
+        (PROJECT, "entities_to_filters", {"filter_ids": [1], "mode": "include"}),
+        (DEAL, "entities_to_filters", {"filter_ids": [1], "mode": "other"}),
+        (DEAL, "create_consignment", {"type": "expense", "warehouse_id": 3}),
+        (OFFER, "create_consignment", {"type": "unknown", "warehouse_id": 3}),
+        (OFFER, "create_consignment", {"type": "income", "warehouse_id": True}),
+        (OFFER, "create_consignment", {"type": "income", "warehouse_id": 2, "consignment_id": 0}),
+        (task(1), "delete", {"mode": "force_drop", "confirm": 1}),
+        (task(1), "delete", {"mode": "default_drop", "confirm": False}),
+        (task(1), "delete", {"mode": "drop", "confirm": True}),
+    ],
+)
+async def test_unsafe_mass_action_rejected(sdk, megaplan_api, target, method, kwargs):
+    with pytest.raises(ValueError):
+        await getattr(sdk.mass_actions, method)([target], **kwargs)
+    assert not megaplan_api.router.calls
+
+
+@pytest.mark.parametrize("ids", [[], "12", [1, "1"], [" "], [True], [0], [1.5], ["-1"]])
+async def test_invalid_destination_filters(sdk, megaplan_api, ids):
+    with pytest.raises(ValueError):
+        await sdk.mass_actions.entities_to_filters([task(1)], filter_ids=ids, mode="include")
+    assert not megaplan_api.router.calls
+
+
+async def test_delete_timeout_is_not_replayed(sdk, megaplan_api):
+    route = megaplan_api.post("massAction").mock(side_effect=httpx.ReadTimeout("timeout"))
+    sdk._cache.set("Task", 1, task(1))
+    with pytest.raises((MegaplanError, httpx.ReadTimeout)):
+        await sdk.mass_actions.delete([task(1)], mode="only_fake_drop", confirm=True)
+    assert route.call_count == 1 and sdk._cache.get("Task", 1) is None

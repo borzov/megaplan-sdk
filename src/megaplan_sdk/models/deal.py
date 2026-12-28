@@ -115,6 +115,7 @@ class ProgramTrigger(BaseEntity):
 
     content_type: str = Field("ProgramTrigger", alias="contentType")
     type: str | None = None
+    order_position: int | None = Field(None, alias="orderPosition")
     program: BaseEntity | None = None
     possible_operations: list[str] | None = Field(None, alias="possibleOperations")
     enabled: bool | None = None

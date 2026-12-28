@@ -180,3 +180,55 @@ async def test_trigger_errors(sdk, megaplan_api, method, path):
         megaplan_api.get(f"{path}/{status}", status=status)
         with pytest.raises(error):
             await get(status)
+
+
+@pytest.mark.parametrize(
+    "kwargs,body",
+    [
+        ({"name": "New"}, {"name": "New"}),
+        (
+            {"enabled": False, "order_position": 0, "params": "{}"},
+            {"enabled": False, "orderPosition": 0, "params": "{}"},
+        ),
+    ],
+)
+async def test_update_trigger(sdk, megaplan_api, kwargs, body):
+    route = megaplan_api.post("programTrigger/8", data={**TRIGGER, **body})
+    card = await sdk.programs.update_trigger(8, **kwargs)
+    assert json.loads(route.calls[0].request.content) == {
+        "contentType": "ProgramTrigger",
+        "id": "8",
+        **body,
+    }
+    assert card.id == 8 and card.name == body.get("name", "Go")
+    assert card.enabled is body.get("enabled")
+    assert card.order_position == body.get("orderPosition")
+
+
+@pytest.mark.parametrize(
+    "pk,kwargs",
+    [
+        (True, {"name": "New"}),
+        (0, {"name": "New"}),
+        (8, {}),
+        (8, {"name": " "}),
+        (8, {"enabled": 1}),
+        (8, {"order_position": True}),
+        (8, {"params": {}}),
+    ],
+)
+async def test_invalid_trigger_update(sdk, megaplan_api, pk, kwargs):
+    with pytest.raises(ValueError):
+        await sdk.programs.update_trigger(pk, **kwargs)
+    assert not megaplan_api.router.calls
+
+
+@pytest.mark.parametrize("response", [dict(TRIGGER, id=1), dict(TRIGGER, contentType="Task"), None])
+async def test_trigger_update_unknown_outcome(sdk, megaplan_api, response):
+    route = megaplan_api.post("programTrigger/8", data=response)
+    if response is None:
+        route.mock(side_effect=httpx.ReadTimeout("timeout"))
+    sdk._cache.set("Deal", 1, {"id": 1})
+    with pytest.raises((MegaplanError, httpx.ReadTimeout)):
+        await sdk.programs.update_trigger(8, enabled=True)
+    assert route.call_count == 1 and sdk._cache.get("Deal", 1) is None

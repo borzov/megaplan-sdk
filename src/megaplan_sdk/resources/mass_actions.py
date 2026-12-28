@@ -1,7 +1,8 @@
 """Explicit, single-request mass actions. Outcomes can be partial or unknown."""
 
+import re
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Literal, get_args
 
 from megaplan_sdk.cache import EntityCache, invalidate_after_write
 from megaplan_sdk.extra_fields import ExtraFieldSchema, prepare_extra_fields_patch
@@ -9,6 +10,8 @@ from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.models.base import BaseEntity
 from megaplan_sdk.models.mass_actions import MassActionReport, _targets
 from megaplan_sdk.models.program import ExtraField
+from megaplan_sdk.registry import filter_content_type_for
+from megaplan_sdk.resources._actions import ProjectAction, TaskAction
 from megaplan_sdk.resources.base import BaseResource, positive_id
 from megaplan_sdk.resources.deals import DealsResource
 from megaplan_sdk.resources.programs import ProgramsResource
@@ -56,6 +59,97 @@ class MassActionsResource(BaseResource):
         with invalidate_after_write(self._cache, path):
             response = await self._http.post(path, json_data=body, retry_on_error=False)
         return MassActionReport.from_payload(entities, response.get("data"))
+
+    async def do_action(
+        self, targets: _Targets, *, action: TaskAction | ProjectAction
+    ) -> MassActionReport:
+        """Run a task or project command. Deletion requires delete() instead."""
+        refs = _selection(targets)
+        kind = refs[0].content_type
+        allowed = get_args(TaskAction if kind == "Task" else ProjectAction)
+        if kind == "Deal" or action == "act_delete" or action not in allowed:
+            raise ValueError("Unsupported mass action for this entity type")
+        return await self._execute(refs, {"contentType": "MassActionDoAction", "value": action})
+
+    async def entities_to_filters(
+        self,
+        targets: _Targets,
+        *,
+        filter_ids: Sequence[int | str],
+        mode: Literal["include", "exclude"],
+    ) -> MassActionReport:
+        """Include or exclude tasks or deals in their saved filters."""
+        refs = _selection(targets)
+        kind = refs[0].content_type
+        if kind == "Project" or mode not in ("include", "exclude"):
+            raise ValueError("Expected tasks or deals and an explicit filter mode")
+        if (
+            not isinstance(filter_ids, Sequence)
+            or isinstance(filter_ids, (str, bytes, bytearray, memoryview))
+            or not filter_ids
+        ):
+            raise ValueError("Expected a non-empty sequence of filter IDs")
+        ids = []
+        for pk in filter_ids:
+            if type(pk) not in (str, int) or not re.fullmatch(
+                r"[1-9][0-9]*|[a-zA-Z_][\w-]*", str(pk)
+            ):
+                raise ValueError("Invalid filter ID")
+            ids.append(str(pk))
+        if len(set(ids)) != len(ids):
+            raise ValueError("Expected unique filter IDs")
+        filter_type = filter_content_type_for(kind.lower())
+        return await self._execute(
+            refs,
+            {
+                "contentType": "MassActionEntitiesToFilters",
+                "mode": mode,
+                "toFilters": [{"contentType": filter_type, "id": pk} for pk in ids],
+            },
+        )
+
+    async def create_consignment(
+        self,
+        targets: _Targets,
+        *,
+        type: Literal["income", "expense"],
+        warehouse_id: int,
+        consignment_id: int | None = None,
+    ) -> MassActionReport:
+        """Request an incoming or outgoing consignment for selected offers."""
+        refs = _targets(targets)
+        if refs[0].content_type != "Offer" or type not in ("income", "expense"):
+            raise ValueError("Expected offers and an income or expense consignment")
+        payload: dict[str, Any] = {
+            "contentType": "MassActionCreateConsignment",
+            "type": type,
+            "warehouse": {"contentType": "Warehouse", "id": positive_id(warehouse_id)},
+        }
+        if consignment_id is not None:
+            payload["consignment"] = {
+                "contentType": "Consignment",
+                "id": positive_id(consignment_id),
+            }
+        return await self._execute(refs, payload)
+
+    async def delete(
+        self,
+        targets: _Targets,
+        *,
+        mode: Literal["default_drop", "only_fake_drop", "force_drop"],
+        confirm: Literal[True],
+    ) -> MassActionReport:
+        """Delete selected cards only with explicit confirmation and a deletion mode."""
+        refs = _selection(targets)
+        if confirm is not True or mode not in ("default_drop", "only_fake_drop", "force_drop"):
+            raise ValueError("Deletion requires a valid mode and confirm=True")
+        return await self._execute(
+            refs,
+            {
+                "contentType": "MassActionDelete",
+                "deleteRequest": {"contentType": "DeleteActionRequest", "mode": mode},
+            },
+        )
 
     async def _program(self, refs: list[BaseEntity], field: str | None = None) -> int:
         programs = set()

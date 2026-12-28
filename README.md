@@ -1009,9 +1009,12 @@ async for program in client.programs.iterate(with_possible_actions=["can_create"
 | `get_entry_points(program_id)` | Начальные состояния |
 | `get_possible_statuses(program_id)` | Целевые состояния, доступные пользователю на уровне схемы |
 | `get_trigger(trigger_id)` | Карточка `ProgramTrigger` с настройками, правилами и операциями |
+| `update_trigger(trigger_id, *, name=None, order_position=None, enabled=None, params=None)` | Изменение настроек одного триггера. Возвращает карточку `ProgramTrigger` |
 | `get_trigger_log_set(log_set_id)` | Набор `TriggerLogSet` со строками `TriggerLog`. Нужен идентификатор набора логов, у триггера свой ID |
 | `get_triggers(program_id, *, trigger_type=None)` | Триггеры схемы с возможностью отбора по типу |
 | `get_fields(program_id, *, field_names=None, q=None)` | Описания полей с отбором по системным именам или поисковому запросу |
+
+В `update_trigger()` укажите хотя бы одно поле. SDK пропускает `None`, сохраняет `enabled=False` и `order_position=0`. Параметры `params` передаются строкой. Метод не отправляет правила и список операций. Запись проверена только на тестовом транспорте. На изолированном стенде перечитайте карточку после изменения и проверьте, что сервер сохранил остальные настройки. В частности, RAML описывает `enabled` как доступность запуска, возможность менять это поле требует проверки.
 
 Для задач, проектов, сделок и сотрудников вызовите `await client.tasks.extra_fields()`, `await client.projects.extra_fields()`, `await client.deals.extra_fields()` или `await client.employees.extra_fields()`. Для контрагентов укажите `await client.contractors.extra_fields("ContractorCompany")` или тип `"ContractorHuman"`.
 
@@ -1712,10 +1715,16 @@ async for result in client.iter_bulk_get(paths):
 | `unlink_entities(targets, *, subject)` | Ссылка на объект, с которым нужно снять связь |
 | `change_program_state(deal_ids, *, state_id)` | Положительные целые ID сделок одной схемы и ID целевого состояния. Доступность на уровне схемы не гарантирует переход каждой сделки |
 | `apply_trigger(deal_ids, *, trigger_id)` | Положительные целые ID сделок и ID триггера без обязательных параметров, доступного на каждой сделке |
+| `do_action(targets, *, action)` | Команда задачи или проекта, например `act_pause`. SDK проверяет команду по типу объекта. Разрешение на выполнение для каждой карточки определяет сервер. Для удаления используйте `delete()` |
+| `entities_to_filters(targets, *, filter_ids, mode)` | Добавить задачи или сделки в сохранённые фильтры (`include`) либо исключить (`exclude`). Передайте уникальные ID фильтров. SDK выберет `TaskFilter` или `TradeFilter` по типу карточек |
+| `create_consignment(targets, *, type, warehouse_id, consignment_id=None)` | Ссылки на товары `Offer`, направление `income` или `expense` и ID склада. При необходимости можно передать ссылку на накладную по её ID |
+| `delete(targets, *, mode, confirm)` | Для задач, проектов или сделок обязательны `confirm=True` и явный режим `only_fake_drop`, `default_drop` или `force_drop`. Перед применением выясните, какие связанные объекты затрагивает выбранный режим и возможно ли восстановление |
 
 Для массового изменения пользовательских полей поддерживаются одиночные значения `StringField`, `EnumField`, `IntegerField`, `BigIntField`, `BoolField`, `RatingField` и `FloatField`. Остальные форматы используйте через `set_extra_fields()` отдельной карточки.
 
-Для `targets` укажите непустую последовательность уникальных ссылок одного типа (`Task`, `Project` или `Deal`). Ссылка — модель `BaseEntity` или словарь только с `contentType` и положительным `id`. Передавайте ID как целое число или строку цифр. Значения `True` и `1.0` вызовут ошибку до отправки запроса. Список объектов указывается явно, выбор по фильтру отключён.
+Для `targets` укажите непустую последовательность уникальных ссылок одного типа (`Task`, `Project` или `Deal`, для накладной только `Offer`). Ссылка — модель `BaseEntity` или словарь только с `contentType` и положительным `id`. Передавайте ID как целое число или строку цифр. Значения `True` и `1.0` вызовут ошибку до отправки запроса. Список объектов указывается явно. В `entities_to_filters()` фильтры служат получателями выбранных карточек.
+
+Если после создания накладной сервер вернул только карточку `Consignment`, она попадёт в `report.unmatched`. Результат по отдельным товарам останется неизвестным. Перед повторным запросом проверьте документы и остатки, чтобы избежать двойного движения товара.
 
 Пример для тестового стенда меняет имена двух задач. В `MassActionReport.items` каждой исходной ссылке соответствует один результат в исходном порядке.
 

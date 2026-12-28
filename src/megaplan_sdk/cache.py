@@ -210,6 +210,8 @@ def invalidate_after_write(cache: EntityCache | None, *paths: str) -> Iterator[N
                 if parts[-1] in {"bulk", "massAction"}:
                     cache.clear()
                     break
+                if "programTrigger" in parts:
+                    types.update({"ProgramTrigger", "Program", "Deal"})
                 for part in parts:
                     if part in ENTITY_REGISTRY:
                         types.add(ENTITY_REGISTRY[part].content_type)

@@ -1,4 +1,4 @@
-"""Read the deal schemes available to the authenticated user."""
+"""Deal schemes and their workflow triggers."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ from collections.abc import AsyncIterator
 from typing import Any
 from urllib.parse import quote
 
+from megaplan_sdk.cache import invalidate_after_write
+from megaplan_sdk.exceptions import MegaplanError
 from megaplan_sdk.models.deal import ProgramState
 from megaplan_sdk.models.program import ExtraField, Program, ProgramTrigger, TriggerLogSet
 from megaplan_sdk.resources.base import BaseResource, positive_id
@@ -97,6 +99,42 @@ class ProgramsResource(BaseResource):
     async def get_trigger(self, trigger_id: int) -> ProgramTrigger:
         """Get a full trigger card including operations and rules."""
         return await self._get_entity("programTrigger", positive_id(trigger_id), ProgramTrigger)
+
+    async def update_trigger(
+        self,
+        trigger_id: int,
+        *,
+        name: str | None = None,
+        order_position: int | None = None,
+        enabled: bool | None = None,
+        params: str | None = None,
+    ) -> ProgramTrigger:
+        """Send only the specified trigger settings, without retrying uncertain writes."""
+        path = f"/api/v3/programTrigger/{positive_id(trigger_id)}"
+        if name is not None and (not isinstance(name, str) or not name.strip()):
+            raise ValueError("Expected a non-empty trigger name")
+        if order_position is not None and type(order_position) is not int:
+            raise ValueError("Expected an integer order position")
+        if enabled is not None and not isinstance(enabled, bool):
+            raise ValueError("Expected a boolean enabled flag")
+        if params is not None and not isinstance(params, str):
+            raise ValueError("Expected a trigger parameters string")
+        fields = {
+            "name": name,
+            "orderPosition": order_position,
+            "enabled": enabled,
+            "params": params,
+        }
+        body = {key: value for key, value in fields.items() if value is not None}
+        if not body:
+            raise ValueError("Expected at least one trigger setting")
+        body.update(contentType="ProgramTrigger", id=str(trigger_id))
+        with invalidate_after_write(self._cache, path):
+            response = await self._http.post(path, json_data=body, retry_on_error=False)
+        trigger = ProgramTrigger.model_validate(response.get("data"))
+        if trigger.id != trigger_id or trigger.content_type != "ProgramTrigger":
+            raise MegaplanError("Unexpected trigger in update response")
+        return trigger
 
     async def get_trigger_log_set(self, log_set_id: int) -> TriggerLogSet:
         """Read a log set by its own ID, independent of the trigger ID."""

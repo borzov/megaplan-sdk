@@ -88,3 +88,20 @@ async def check_public_api(client: MegaplanClient) -> None:
     assert_type(await client.programs.get_trigger(1), ProgramTrigger)
     assert_type(await client.programs.get_trigger_log_set(2), TriggerLogSet)
     assert_type(await client.mass_actions.apply_trigger([1], trigger_id=2), MassActionReport)
+    assert_type(await client.programs.update_trigger(1, name="New"), ProgramTrigger)
+    tasks: list[dict[str, Any]] = [{"contentType": "Task", "id": 1}]
+    assert_type(await client.mass_actions.do_action(tasks, action="act_done"), MassActionReport)
+    assert_type(
+        await client.mass_actions.entities_to_filters(tasks, filter_ids=[2], mode="include"),
+        MassActionReport,
+    )
+    assert_type(
+        await client.mass_actions.create_consignment(
+            [{"contentType": "Offer", "id": 1}], type="income", warehouse_id=2
+        ),
+        MassActionReport,
+    )
+    assert_type(
+        await client.mass_actions.delete(tasks, mode="only_fake_drop", confirm=True),
+        MassActionReport,
+    )
