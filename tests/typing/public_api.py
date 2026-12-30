@@ -7,6 +7,7 @@ from megaplan_sdk import (
     CLEAR,
     BulkCallResult,
     CalculatedField,
+    Comment,
     Consignment,
     Contractor,
     DateOnly,
@@ -28,16 +29,25 @@ from megaplan_sdk import (
     Payer,
     Program,
     ProgramTrigger,
-    TriggerLogSet,
     Project,
+    SearchGroup,
+    SearchGroupCounter,
+    SearchResult,
+    TriggerLogSet,
     Warehouse,
     WarehouseBalance,
 )
+from megaplan_sdk.models.base import BaseEntity
 from megaplan_sdk.models.task import Task
 
 
 async def check_public_api(client: MegaplanClient) -> None:
     """Check concrete result types and resource-specific history arguments."""
+    assert_type(await client.search.groups("text"), list[SearchGroup])
+    assert_type(await client.search.smart("text", offset=1), list[SearchResult])
+    assert_type(await client.search.total("text"), list[SearchGroupCounter])
+    assert_type(await client.comments.search(1, "text", entity_type="todo"), list[Comment])
+    assert_type(await client.deals.search("text"), list[BaseEntity])
     assert_type(await client.tasks.get(1), Task)
     assert_type(await client.tasks.finish(1), Task)
     assert_type(await client.projects.pause(1), Project)

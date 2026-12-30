@@ -17,6 +17,7 @@ from megaplan_sdk.resources.offers import OffersResource
 from megaplan_sdk.resources.payers import PayersResource
 from megaplan_sdk.resources.programs import ProgramsResource
 from megaplan_sdk.resources.projects import ProjectsResource
+from megaplan_sdk.resources.search import SearchResource
 from megaplan_sdk.resources.stock import ConsignmentsResource, WarehousesResource
 from megaplan_sdk.resources.tasks import TasksResource
 
@@ -35,6 +36,7 @@ __all__ = [
     "OffersResource",
     "InvoicesResource",
     "ProgramsResource",
+    "SearchResource",
     "MassActionsResource",
     "ExtraFieldsResource",
     "PayersResource",

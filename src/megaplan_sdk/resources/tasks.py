@@ -27,8 +27,9 @@ from megaplan_sdk.registry import filter_content_type_for
 from megaplan_sdk.resources._actions import TaskAction, perform_action
 from megaplan_sdk.resources._expand import ExpandRule
 from megaplan_sdk.resources._extra_fields import _ExtraFieldValuesMixin
-from megaplan_sdk.resources.base import BaseResource, positive_id
+from megaplan_sdk.resources.base import positive_id
 from megaplan_sdk.resources.full_details import FullDetailsMixin, RelatedDataConfig
+from megaplan_sdk.resources.search import SearchableResource
 
 # VALID_TASK_STATUSES is re-exported for backwards compatibility; the
 # canonical definition and all task list validation live in task_query.py
@@ -50,9 +51,10 @@ if TYPE_CHECKING:
 __all__ = ["VALID_TASK_STATUSES", "TasksResource"]
 
 
-class TasksResource(_ExtraFieldValuesMixin, BaseResource, FullDetailsMixin):
+class TasksResource(_ExtraFieldValuesMixin, SearchableResource, FullDetailsMixin):
     """Resource for working with tasks."""
 
+    _search_route = "task"
     _page_content_type = ContentType.TASK
     _history_entity_type = "task"
     _history_id_param = "task_id"

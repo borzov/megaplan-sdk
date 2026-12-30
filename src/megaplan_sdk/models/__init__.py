@@ -37,6 +37,12 @@ from megaplan_sdk.models.program import (
     TriggerLogSet,
 )
 from megaplan_sdk.models.project import Project, ProjectFilter
+from megaplan_sdk.models.search import (
+    SearchFoundField,
+    SearchGroup,
+    SearchGroupCounter,
+    SearchResult,
+)
 from megaplan_sdk.models.stock import (
     Consignment,
     ConsignmentRow,
@@ -53,6 +59,10 @@ __all__ = [
     "BaseEntity",
     "Country",
     "Program",
+    "SearchFoundField",
+    "SearchGroup",
+    "SearchGroupCounter",
+    "SearchResult",
     "MassActionReport",
     "MassActionResult",
     "ProgramTrigger",

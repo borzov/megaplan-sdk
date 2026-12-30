@@ -11,11 +11,48 @@ from megaplan_sdk.constants import ContentType
 from megaplan_sdk.models.comment import Comment
 from megaplan_sdk.models.employee import Employee
 from megaplan_sdk.pagination import Page
-from megaplan_sdk.resources.base import BaseResource
+from megaplan_sdk.resources.base import BaseResource, positive_id
+from megaplan_sdk.resources.search import _query
 
 
 class CommentsResource(BaseResource):
     """Resource for working with comments."""
+
+    async def search(
+        self,
+        entity_id: int,
+        q: str,
+        *,
+        entity_type: str = "task",
+        limit: int | None = None,
+        page: Page | None = None,
+        fields: Any = None,
+        sort_by: list[dict[str, str]] | None = None,
+        only_requested_fields: bool | None = None,
+    ) -> list[Comment]:
+        """Search comments within a task, project, deal, todo, company or person."""
+        if entity_type not in (
+            "task",
+            "project",
+            "deal",
+            "todo",
+            "contractorCompany",
+            "contractorHuman",
+        ):
+            raise ValueError("Unsupported comment search entity type")
+        path = self._build_path(
+            "api", "v3", entity_type, str(positive_id(entity_id)), "comments", "search"
+        )
+        params = self._build_list_params(
+            q=_query(q),
+            page=page,
+            page_content_type=ContentType.COMMENT,
+            limit=limit,
+            fields=fields,
+            sort_by=sort_by,
+            only_requested_fields=only_requested_fields,
+        )
+        return await self._get_list(path, Comment, params)
 
     @staticmethod
     def mention(employee: Employee) -> str:

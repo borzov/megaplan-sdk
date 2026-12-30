@@ -22,8 +22,9 @@ from megaplan_sdk.pagination import Page
 from megaplan_sdk.resources._actions import ProjectAction, perform_action
 from megaplan_sdk.resources._expand import ExpandRule
 from megaplan_sdk.resources._extra_fields import _ExtraFieldValuesMixin
-from megaplan_sdk.resources.base import BaseResource, positive_id
+from megaplan_sdk.resources.base import positive_id
 from megaplan_sdk.resources.full_details import FullDetailsMixin, RelatedDataConfig
+from megaplan_sdk.resources.search import SearchableResource
 from megaplan_sdk.types import FilterType
 
 if TYPE_CHECKING:
@@ -32,9 +33,10 @@ if TYPE_CHECKING:
     from megaplan_sdk.models.participant import Participant
 
 
-class ProjectsResource(_ExtraFieldValuesMixin, BaseResource, FullDetailsMixin):
+class ProjectsResource(_ExtraFieldValuesMixin, SearchableResource, FullDetailsMixin):
     """Resource for working with projects."""
 
+    _search_route = "project"
     _page_content_type = ContentType.PROJECT
     _history_entity_type = "project"
     _history_id_param = "project_id"

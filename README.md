@@ -31,6 +31,7 @@
 - [Обработка ошибок](#обработка-ошибок)
 
 ### Работа с сущностями
+- [Поиск по CRM и комментариям](#поиск-по-crm-и-комментариям)
 - [Действия задач и проектов](#действия-задач-и-проектов)
 - [Схемы сделок и пользовательские поля](#схемы-сделок-и-пользовательские-поля)
 - [Склады, накладные и финансы](#склады-накладные-и-финансы)
@@ -456,6 +457,45 @@ if details.history:
 - [Задачи](#работа-с-задачами)
 - [Проекты](#работа-с-проектами)
 - [Сделки](#работа-со-сделками)
+
+## Поиск по CRM и комментариям
+
+Новые методы 8.8.0 требуют непустой запрос `q`. Для глобального поиска
+`groups()` возвращает группы с полями `type`, `items` и `total_items_count`.
+Число групп может превышать `limit`. Для умного поиска `smart()` возвращает
+совпадения с полями `model`, `title` и `fields`, а `total()` — счётчики по типам.
+
+```python
+q = "поставка"
+groups = await client.search.groups(q, limit=5)
+counts = await client.search.total(q)
+matches = await client.search.smart(q, limit=10, offset=0)
+for match in matches:
+    if match.model is not None:
+        print(match.model.content_type, match.model.id, match.title)
+
+deals = await client.deals.search(q, limit=10)
+if deals:
+    comments = await client.comments.search(deals[0].id, "срок", entity_type="deal")
+    for comment in comments:
+        print(comment.id, comment.content)
+```
+
+У `tasks`, `projects`, `deals`, `employees` и `docs` метод `search(q)` возвращает
+список `BaseEntity`. Идентифицируйте результат по паре `(content_type, id)`.
+Для комментариев доступны `task` (по умолчанию), `project`, `deal`, `todo`,
+`contractorCompany` и `contractorHuman`.
+
+Для `groups()`, `smart()` и `total()` можно ограничить типы через `content_types`.
+Умный поиск и счётчики также принимают `sort` и `group_by_parent`. В `match.fields`
+каждое совпадение содержит доступные поля `hr_name`, `value` и `sub_model`.
+Пропущенный счётчик имеет значение `None`, нулевой — `0`.
+
+Для следующей страницы `smart()` увеличьте `offset` на число полученных результатов.
+Новые методы поиска карточек и комментариев принимают `page=Page(after=last_item)`. На проверенном
+аккаунте поиск задач и проектов иногда повторял карточки, а поиск сделок и документов
+возвращал пустую страницу при наличии других совпадений. При обходе проверяйте,
+появились ли новые пары типа и ID. Полноту выборки по курсору гарантировать нельзя.
 
 ## Действия задач и проектов
 
@@ -2587,7 +2627,7 @@ deals = await client.deals.list(filter=filter_obj)
 
 ### Поиск сотрудников
 
-Обычный список на проверенном аккаунте возвращает работающих. Для общей выборки SDK обходит штатные фильтры `all` и `not_working`. Произвольные `filter`, `q`, `department_id` и `status` в employees.list вызывают `NotImplementedError`.
+Для текстового поиска используйте `await client.employees.search("Иван")`. Обычный список на проверенном аккаунте возвращает работающих. Для общей выборки SDK обходит штатные фильтры `all` и `not_working`. Произвольные `filter`, `q`, `department_id` и `status` в employees.list вызывают `NotImplementedError`.
 
 ```python
 employees = [e async for e in client.employees.iterate(include_dismissed=True)]

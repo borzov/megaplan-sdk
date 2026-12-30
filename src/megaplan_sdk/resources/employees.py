@@ -17,15 +17,16 @@ from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.pagination import Page
 from megaplan_sdk.resources._expand import ExpandRule
 from megaplan_sdk.resources._extra_fields import _ExtraFieldValuesMixin
-from megaplan_sdk.resources.base import BaseResource
+from megaplan_sdk.resources.search import SearchableResource
 
 if TYPE_CHECKING:
     from megaplan_sdk.models.history import LinkEvent
 
 
-class EmployeesResource(_ExtraFieldValuesMixin, BaseResource):
+class EmployeesResource(_ExtraFieldValuesMixin, SearchableResource):
     """Resource for working with employees."""
 
+    _search_route = "employee"
     _page_content_type = ContentType.EMPLOYEE
     _history_entity_type = "employee"
     _history_id_param = "employee_id"

@@ -38,6 +38,7 @@ from megaplan_sdk.resources.offers import OffersResource
 from megaplan_sdk.resources.payers import PayersResource
 from megaplan_sdk.resources.programs import ProgramsResource
 from megaplan_sdk.resources.projects import ProjectsResource
+from megaplan_sdk.resources.search import SearchResource
 from megaplan_sdk.resources.stock import ConsignmentsResource, WarehousesResource
 from megaplan_sdk.resources.tasks import TasksResource
 from megaplan_sdk.resources.todos import TodosResource
@@ -176,6 +177,7 @@ class MegaplanClient:
         self.mass_actions = MassActionsResource(
             self._http, self.deals, self.programs, cache=self._cache
         )
+        self.search = SearchResource(self._http)
         self.comments = CommentsResource(self._http, cache=self._cache)
         self.contractors = ContractorsResource(self._http, cache=self._cache)
         self.payers = PayersResource(self._http, cache=self._cache)

@@ -33,17 +33,19 @@ from megaplan_sdk.pagination import Page
 from megaplan_sdk.registry import filter_content_type_for
 from megaplan_sdk.resources._expand import ExpandRule
 from megaplan_sdk.resources._extra_fields import _ExtraFieldValuesMixin
-from megaplan_sdk.resources.base import BaseResource, positive_id
+from megaplan_sdk.resources.base import positive_id
 from megaplan_sdk.resources.full_details import FullDetailsMixin, RelatedDataConfig
+from megaplan_sdk.resources.search import SearchableResource
 from megaplan_sdk.types import FilterType
 
 if TYPE_CHECKING:
     from megaplan_sdk.models.history import LinkEvent
 
 
-class DealsResource(_ExtraFieldValuesMixin, BaseResource, FullDetailsMixin):
+class DealsResource(_ExtraFieldValuesMixin, SearchableResource, FullDetailsMixin):
     """Deal milestones are available through linked tasks or projects on the verified account."""
 
+    _search_route = "deal"
     _page_content_type = ContentType.DEAL
     _history_entity_type = "deal"
     _history_id_param = "deal_id"

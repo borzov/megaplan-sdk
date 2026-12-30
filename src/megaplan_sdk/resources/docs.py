@@ -9,7 +9,7 @@ from megaplan_sdk.http_client import HTTPClient
 from megaplan_sdk.models.common import File
 from megaplan_sdk.models.doc import Doc, DocFolder, DocVersion
 from megaplan_sdk.resources.attachments import AttachmentsResource
-from megaplan_sdk.resources.base import BaseResource
+from megaplan_sdk.resources.search import SearchableResource
 
 
 def compact_employee_refs(data: Any, *, nested: bool = False) -> Any:
@@ -23,8 +23,11 @@ def compact_employee_refs(data: Any, *, nested: bool = False) -> Any:
     return data
 
 
-class DocsResource(BaseResource):
+class DocsResource(SearchableResource):
     """Read documents and manage document versions."""
+
+    _search_route = "doc"
+    _page_content_type = "Doc"
 
     def __init__(self, http_client: HTTPClient, attachments: AttachmentsResource) -> None:
         """Use the client's authorized JSON and binary transports."""

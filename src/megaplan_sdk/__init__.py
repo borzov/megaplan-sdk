@@ -93,6 +93,12 @@ from megaplan_sdk.models.program import (
     TriggerLogSet,
 )
 from megaplan_sdk.models.project import Project, ProjectFullDetails
+from megaplan_sdk.models.search import (
+    SearchFoundField,
+    SearchGroup,
+    SearchGroupCounter,
+    SearchResult,
+)
 from megaplan_sdk.models.stock import (
     Consignment,
     ConsignmentRow,
@@ -114,6 +120,7 @@ from megaplan_sdk.resources.mass_actions import MassActionsResource
 from megaplan_sdk.resources.offers import OffersResource
 from megaplan_sdk.resources.payers import PayersResource
 from megaplan_sdk.resources.programs import ProgramsResource
+from megaplan_sdk.resources.search import SearchResource
 from megaplan_sdk.resources.stock import ConsignmentsResource, WarehousesResource
 from megaplan_sdk.resources.todos import TodosResource
 from megaplan_sdk.sync.todos import TodoChanges, TodoSync, TodoSyncState
@@ -169,6 +176,10 @@ __all__ = [
     "ContractorHuman",
     "Country",
     "Program",
+    "SearchFoundField",
+    "SearchGroup",
+    "SearchGroupCounter",
+    "SearchResult",
     "MassActionReport",
     "MassActionResult",
     "ProgramTrigger",
@@ -189,6 +200,7 @@ __all__ = [
     "OffersResource",
     "InvoicesResource",
     "ProgramsResource",
+    "SearchResource",
     "MassActionsResource",
     "ExtraFieldsResource",
     "PayersResource",
@@ -267,4 +279,4 @@ __all__ = [
     "DEFAULT_TASK_LIST_FIELDS",
 ]
 
-__version__ = "8.7.0"
+__version__ = "8.8.0"
