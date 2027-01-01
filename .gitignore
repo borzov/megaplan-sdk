@@ -91,6 +91,8 @@ docs/*
 !docs/api-v3-8.7.csv
 !docs/api-v3-8.8.md
 !docs/api-v3-8.8.csv
+!docs/api-v3-8.9.md
+!docs/api-v3-8.9.csv
 !docs/roadmap.md
 !docs/superpowers/
 docs/superpowers/*

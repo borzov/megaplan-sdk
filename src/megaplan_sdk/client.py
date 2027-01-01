@@ -29,6 +29,7 @@ from megaplan_sdk.resources.employees import EmployeesResource
 from megaplan_sdk.resources.extra_fields import ExtraFieldsResource
 from megaplan_sdk.resources.filters import FiltersResource
 from megaplan_sdk.resources.finance import FinAccountsResource, FinOperationsResource
+from megaplan_sdk.resources.history import HistoryResource
 from megaplan_sdk.resources.invoices import InvoicesResource
 from megaplan_sdk.resources.knowledge_article import KnowledgeArticleResource
 from megaplan_sdk.resources.knowledge_base import KnowledgeBaseResource
@@ -177,6 +178,7 @@ class MegaplanClient:
         self.mass_actions = MassActionsResource(
             self._http, self.deals, self.programs, cache=self._cache
         )
+        self.history = HistoryResource(self._http)
         self.search = SearchResource(self._http)
         self.comments = CommentsResource(self._http, cache=self._cache)
         self.contractors = ContractorsResource(self._http, cache=self._cache)

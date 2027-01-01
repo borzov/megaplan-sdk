@@ -13,13 +13,14 @@ from megaplan_sdk.constants import ContentType
 from megaplan_sdk.extra_fields import CLEAR, extract_extra_fields
 from megaplan_sdk.models.contractor import Contractor
 from megaplan_sdk.models.deal import Deal
-from megaplan_sdk.models.history import LinkEvent, parse_history_entry
+from megaplan_sdk.models.history import FieldChange, LinkEvent, parse_history_entry
 from megaplan_sdk.models.payer import Payer
 from megaplan_sdk.models.program import ExtraField
 from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.models.update import ContractorPatch, UpdatePreview
 from megaplan_sdk.pagination import Page
 from megaplan_sdk.resources._extra_fields import _ExtraFieldValuesMixin
+from megaplan_sdk.resources._history import _field_changes
 from megaplan_sdk.resources.base import BaseResource, positive_id
 from megaplan_sdk.resources.payers import PayersResource
 from megaplan_sdk.updates import apply_update, prepare_update
@@ -734,6 +735,35 @@ class ContractorsResource(_ExtraFieldValuesMixin, BaseResource):
             return list(entries)
         return [parse_history_entry(entry) for entry in entries]
 
+    async def get_history_data(
+        self,
+        contractor_id: int,
+        limit: int | None = None,
+        page_after: dict[str, Any] | None = None,
+        page_before: dict[str, Any] | None = None,
+        page_with: dict[str, Any] | None = None,
+        raw: bool = False,
+        content_type: str | None = None,
+    ) -> builtins.list[Any]:
+        """Read one history/data page with the same decoding as get_history."""
+        segment, _ = await self._resolve_subtype(contractor_id, content_type)
+        entries = await self._get_entity_history(
+            segment, contractor_id, limit, page_after, page_before, page_with, route="history/data"
+        )
+        return entries if raw else [parse_history_entry(entry) for entry in entries]
+
+    async def iterate_field_changes(
+        self,
+        contractor_id: int,
+        field: str | None = None,
+        limit: int = 100,
+        content_type: str | None = None,
+    ) -> AsyncIterator[FieldChange]:
+        """Yield embedded changes in server order, optionally matching an exact field."""
+        entries = self.iterate_history(contractor_id, limit, content_type=content_type)
+        async for change in _field_changes(entries, field):
+            yield change
+
     async def search_history(
         self,
         contractor_id: int,
@@ -819,7 +849,8 @@ class ContractorsResource(_ExtraFieldValuesMixin, BaseResource):
             since_id: Return only events newer than this event id — store the
                 largest id seen to poll incrementally.
             since_time: Return only events created strictly after this
-                ISO-8601 timestamp.
+                ISO-8601 timestamp. Mixed timezone awareness or invalid
+                timestamps retain the legacy string comparison.
             limit: Number of journal entries fetched per page.
             content_type: "ContractorCompany" or "ContractorHuman" if already
                 known, to skip an extra `get()` lookup.

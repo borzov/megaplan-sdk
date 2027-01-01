@@ -33,16 +33,17 @@ from megaplan_sdk.pagination import Page
 from megaplan_sdk.registry import filter_content_type_for
 from megaplan_sdk.resources._expand import ExpandRule
 from megaplan_sdk.resources._extra_fields import _ExtraFieldValuesMixin
+from megaplan_sdk.resources._history import HistoryDataMixin
 from megaplan_sdk.resources.base import positive_id
 from megaplan_sdk.resources.full_details import FullDetailsMixin, RelatedDataConfig
 from megaplan_sdk.resources.search import SearchableResource
 from megaplan_sdk.types import FilterType
 
 if TYPE_CHECKING:
-    from megaplan_sdk.models.history import LinkEvent
+    from megaplan_sdk.models.history import FieldChange, LinkEvent
 
 
-class DealsResource(_ExtraFieldValuesMixin, SearchableResource, FullDetailsMixin):
+class DealsResource(HistoryDataMixin, _ExtraFieldValuesMixin, SearchableResource, FullDetailsMixin):
     """Deal milestones are available through linked tasks or projects on the verified account."""
 
     _search_route = "deal"
@@ -61,6 +62,21 @@ class DealsResource(_ExtraFieldValuesMixin, SearchableResource, FullDetailsMixin
             page_with: dict[str, Any] | None = None,
             raw: bool = False,
         ) -> list[Any]: ...
+        async def get_history_data(
+            self,
+            deal_id: int,
+            limit: int | None = None,
+            page_after: dict[str, Any] | None = None,
+            page_before: dict[str, Any] | None = None,
+            page_with: dict[str, Any] | None = None,
+            raw: bool = False,
+        ) -> list[Any]: ...
+        def iterate_field_changes(
+            self,
+            deal_id: int,
+            field: str | None = None,
+            limit: int = 100,
+        ) -> AsyncIterator[FieldChange]: ...
         def iterate_history(
             self,
             deal_id: int,

@@ -27,6 +27,7 @@ from megaplan_sdk.registry import filter_content_type_for
 from megaplan_sdk.resources._actions import TaskAction, perform_action
 from megaplan_sdk.resources._expand import ExpandRule
 from megaplan_sdk.resources._extra_fields import _ExtraFieldValuesMixin
+from megaplan_sdk.resources._history import HistoryDataMixin
 from megaplan_sdk.resources.base import positive_id
 from megaplan_sdk.resources.full_details import FullDetailsMixin, RelatedDataConfig
 from megaplan_sdk.resources.search import SearchableResource
@@ -44,14 +45,14 @@ from megaplan_sdk.types import FilterType
 if TYPE_CHECKING:
     from pydantic import BaseModel
 
-    from megaplan_sdk.models.history import LinkEvent
+    from megaplan_sdk.models.history import FieldChange, LinkEvent
     from megaplan_sdk.models.milestone import Milestone
     from megaplan_sdk.models.participant import Participant
 
 __all__ = ["VALID_TASK_STATUSES", "TasksResource"]
 
 
-class TasksResource(_ExtraFieldValuesMixin, SearchableResource, FullDetailsMixin):
+class TasksResource(HistoryDataMixin, _ExtraFieldValuesMixin, SearchableResource, FullDetailsMixin):
     """Resource for working with tasks."""
 
     _search_route = "task"
@@ -70,6 +71,21 @@ class TasksResource(_ExtraFieldValuesMixin, SearchableResource, FullDetailsMixin
             page_with: dict[str, Any] | None = None,
             raw: bool = False,
         ) -> list[Any]: ...
+        async def get_history_data(
+            self,
+            task_id: int,
+            limit: int | None = None,
+            page_after: dict[str, Any] | None = None,
+            page_before: dict[str, Any] | None = None,
+            page_with: dict[str, Any] | None = None,
+            raw: bool = False,
+        ) -> list[Any]: ...
+        def iterate_field_changes(
+            self,
+            task_id: int,
+            field: str | None = None,
+            limit: int = 100,
+        ) -> AsyncIterator[FieldChange]: ...
         def iterate_history(
             self,
             task_id: int,

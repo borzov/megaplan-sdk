@@ -22,18 +22,21 @@ from megaplan_sdk.pagination import Page
 from megaplan_sdk.resources._actions import ProjectAction, perform_action
 from megaplan_sdk.resources._expand import ExpandRule
 from megaplan_sdk.resources._extra_fields import _ExtraFieldValuesMixin
+from megaplan_sdk.resources._history import HistoryDataMixin
 from megaplan_sdk.resources.base import positive_id
 from megaplan_sdk.resources.full_details import FullDetailsMixin, RelatedDataConfig
 from megaplan_sdk.resources.search import SearchableResource
 from megaplan_sdk.types import FilterType
 
 if TYPE_CHECKING:
-    from megaplan_sdk.models.history import LinkEvent
+    from megaplan_sdk.models.history import FieldChange, LinkEvent
     from megaplan_sdk.models.milestone import Milestone
     from megaplan_sdk.models.participant import Participant
 
 
-class ProjectsResource(_ExtraFieldValuesMixin, SearchableResource, FullDetailsMixin):
+class ProjectsResource(
+    HistoryDataMixin, _ExtraFieldValuesMixin, SearchableResource, FullDetailsMixin
+):
     """Resource for working with projects."""
 
     _search_route = "project"
@@ -52,6 +55,21 @@ class ProjectsResource(_ExtraFieldValuesMixin, SearchableResource, FullDetailsMi
             page_with: dict[str, Any] | None = None,
             raw: bool = False,
         ) -> list[Any]: ...
+        async def get_history_data(
+            self,
+            project_id: int,
+            limit: int | None = None,
+            page_after: dict[str, Any] | None = None,
+            page_before: dict[str, Any] | None = None,
+            page_with: dict[str, Any] | None = None,
+            raw: bool = False,
+        ) -> list[Any]: ...
+        def iterate_field_changes(
+            self,
+            project_id: int,
+            field: str | None = None,
+            limit: int = 100,
+        ) -> AsyncIterator[FieldChange]: ...
         def iterate_history(
             self,
             project_id: int,

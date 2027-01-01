@@ -7,7 +7,7 @@ from urllib.parse import unquote
 import pytest
 import respx
 
-from megaplan_sdk import MegaplanClient, Page
+from megaplan_sdk import AuthorizationError, MegaplanClient, Page
 
 
 @pytest.fixture
@@ -136,6 +136,30 @@ async def test_partial_search_rows(sdk, megaplan_api):
     )
     (match,) = await sdk.search.smart(TEXT)
     assert match.model is None and match.fields[0].sub_model.content_type == "Future"
+
+
+async def test_smart_and_total_can_be_empty(sdk, megaplan_api):
+    megaplan_api.get("smartsearch", data=[])
+    megaplan_api.get("smartsearch/total", data=[])
+    assert await sdk.search.smart(TEXT) == []
+    assert await sdk.search.total(TEXT) == []
+
+
+async def test_search_forbidden_is_not_an_empty_page(sdk, megaplan_api):
+    megaplan_api.get("search", status=403)
+    megaplan_api.get("task/search", status=403)
+    with pytest.raises(AuthorizationError):
+        await sdk.search.groups(TEXT)
+    with pytest.raises(AuthorizationError):
+        await sdk.tasks.search(TEXT)
+
+
+async def test_entity_search_keeps_a_repeated_cursor_page(sdk, megaplan_api):
+    """Search returns the server page unchanged, including a repeated cursor."""
+    megaplan_api.get("task/search", data=[TASK])
+    first = await sdk.tasks.search(TEXT, limit=1)
+    second = await sdk.tasks.search(TEXT, page=Page(after=first[0]))
+    assert [row.id for row in first] == [row.id for row in second] == [7]
 
 
 async def test_cursor_passthrough(sdk, megaplan_api):

@@ -11,16 +11,31 @@ import-time dependency on `base.py`.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from datetime import datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
+from megaplan_sdk.exceptions import MegaplanError
 from megaplan_sdk.logging_config import logger
-from megaplan_sdk.models.history import BasedOnHistory, LinkEvent, parse_history_entry
+from megaplan_sdk.models.history import (
+    BasedOnHistory,
+    Changeset,
+    FieldChange,
+    LinkEvent,
+    parse_history_entry,
+)
 from megaplan_sdk.resources._id_param import IdParamMeta
 
 if TYPE_CHECKING:
     from megaplan_sdk.http_client import HTTPClient
 
 from megaplan_sdk.models.comment import Comment
+
+
+def _parse_timestamp(value: str) -> datetime | None:
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None
 
 
 class _HistoryHost(Protocol):
@@ -60,6 +75,8 @@ class _HistoryHost(Protocol):
         page_after: dict[str, Any] | None = None,
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
+        *,
+        route: str = "history",
     ) -> list[dict[str, Any]]: ...
 
     def _iterate_entity_history(
@@ -131,6 +148,8 @@ class HistoryMixin(metaclass=IdParamMeta):
         page_after: dict[str, Any] | None = None,
         page_before: dict[str, Any] | None = None,
         page_with: dict[str, Any] | None = None,
+        *,
+        route: str = "history",
     ) -> list[dict[str, Any]]:
         """Generic method to get history log for any entity.
 
@@ -141,11 +160,12 @@ class HistoryMixin(metaclass=IdParamMeta):
             page_after: Load page starting from this entity.
             page_before: Load page strictly before this entity.
             page_with: Load page containing this entity.
+            route: Journal endpoint relative to the entity.
 
         Returns:
             List of history entries.
         """
-        path = self._build_path("api", "v3", entity_type, str(entity_id), "history")
+        path = self._build_path("api", "v3", entity_type, str(entity_id), route)
 
         params = self._build_list_params(
             limit=limit,
@@ -180,20 +200,26 @@ class HistoryMixin(metaclass=IdParamMeta):
             contract, so treat it as an observation, not a guarantee.
         """
         page_after: dict[str, Any] | None = None
+        seen: set[tuple[str | None, str]] = set()
         while True:
             page = await self._get_entity_history(entity_type, entity_id, limit, page_after)
             if not page:
                 return
+            last = page[-1]
+            last_id = last.get("id")
+            if len(page) >= limit and last_id is not None:
+                key = (last.get("contentType"), str(last_id))
+                if key in seen:
+                    raise MegaplanError("Repeated history pagination cursor")
+                seen.add(key)
+                page_after = {"contentType": key[0], "id": last_id}
             for payload in page:
                 yield payload if raw else parse_history_entry(payload)
             if len(page) < limit:
                 return
-            last = page[-1]
-            last_id = last.get("id")
             if last_id is None:
                 logger.warning("History entry without id during pagination; stopping")
                 return
-            page_after = {"contentType": last.get("contentType"), "id": last_id}
 
     async def _get_link_events(
         self: _HistoryHost,
@@ -220,7 +246,8 @@ class HistoryMixin(metaclass=IdParamMeta):
             entity_id: Entity identifier.
             since_id: Return only events with a larger BasedOnHistory id.
             since_time: Return only events created strictly after this
-                ISO-8601 timestamp.
+                ISO-8601 timestamp. Mixed timezone awareness or invalid
+                timestamps retain the legacy string comparison.
             limit: Number of journal entries per page.
             entity_content_type: contentType to match against
                 `BasedOnHistory.based_model.content_type` when deciding which
@@ -244,16 +271,28 @@ class HistoryMixin(metaclass=IdParamMeta):
             across accounts or API versions; use `since_id`/`since_time` to
             poll incrementally instead of indexing into the result.
         """
+        threshold = _parse_timestamp(since_time) if since_time is not None else None
         events: list[LinkEvent] = []
         async for entry in self._iterate_entity_history(entity_type, entity_id, limit):
             if not isinstance(entry, BasedOnHistory):
                 continue
             if since_id is not None and (entry.id is None or entry.id <= since_id):
                 continue
-            if since_time is not None and (
-                entry.time_created is None or entry.time_created.value <= since_time
-            ):
-                continue
+            if since_time is not None:
+                if entry.time_created is None:
+                    continue
+                value = entry.time_created.value
+                timestamp = _parse_timestamp(value)
+                if (
+                    timestamp is not None
+                    and threshold is not None
+                    and (timestamp.tzinfo is None) == (threshold.tzinfo is None)
+                ):
+                    if timestamp <= threshold:
+                        continue
+                elif value <= since_time:
+                    # Preserve legacy ordering for mixed or unparseable timestamps.
+                    continue
             page_content_type = (
                 entity_content_type if entity_content_type is not None else self._page_content_type
             )
@@ -446,7 +485,8 @@ class HistoryMixin(metaclass=IdParamMeta):
             since_id: Return only events newer than this event id — store the
                 largest id seen to poll incrementally.
             since_time: Return only events created strictly after this
-                ISO-8601 timestamp.
+                ISO-8601 timestamp. Mixed timezone awareness or invalid
+                timestamps retain the legacy string comparison.
             limit: Number of journal entries fetched per page.
 
         Returns:
@@ -490,3 +530,52 @@ class HistoryMixin(metaclass=IdParamMeta):
         return await self._search_entity_history(
             self._history_entity_type, entity_id, query, limit, page_after, page_before, page_with
         )
+
+
+async def _field_changes(
+    entries: AsyncIterator[Any], field: str | None
+) -> AsyncIterator[FieldChange]:
+    """Yield only embedded changes, even when changesCount indicates more."""
+    async for entry in entries:
+        if isinstance(entry, Changeset):
+            for change in entry.changes or ():
+                if field is None or change.field == field:
+                    yield change
+
+
+class HistoryDataMixin(metaclass=IdParamMeta):
+    """Additional journal reads for entities with a history/data route."""
+
+    _own_id_param_methods: tuple[str, ...] = ("get_history_data", "iterate_field_changes")
+
+    async def get_history_data(
+        self: _BoundHistoryHost,
+        entity_id: int,
+        limit: int | None = None,
+        page_after: dict[str, Any] | None = None,
+        page_before: dict[str, Any] | None = None,
+        page_with: dict[str, Any] | None = None,
+        raw: bool = False,
+    ) -> list[Any]:
+        """Read one history/data page with the same decoding as get_history."""
+        entries = await self._get_entity_history(
+            self._history_entity_type,
+            entity_id,
+            limit,
+            page_after,
+            page_before,
+            page_with,
+            route="history/data",
+        )
+        return entries if raw else [parse_history_entry(entry) for entry in entries]
+
+    async def iterate_field_changes(
+        self: _BoundHistoryHost,
+        entity_id: int,
+        field: str | None = None,
+        limit: int = 100,
+    ) -> AsyncIterator[FieldChange]:
+        """Yield embedded changes in server order, optionally matching an exact field."""
+        entries = self._iterate_entity_history(self._history_entity_type, entity_id, limit)
+        async for change in _field_changes(entries, field):
+            yield change

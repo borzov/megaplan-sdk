@@ -51,6 +51,7 @@ python main.py
   синхронизация дел (`Todo`): вебхуки потока "события" как основной канал,
   `TodoSync` как страховка и первичная загрузка, семантика `deleted`/
   `looks_truncated`.
+- [`cookbook/history.md`](cookbook/history.md) — аудит сделки, смена статуса и ответственного, синхронизация журнала.
 - [`cookbook/link-tracking.md`](cookbook/link-tracking.md) — отслеживание
   связей сущностей (сделки, задачи, проекты, контрагенты, дела) через
   журнал (`BasedOnHistory`, `get_link_events()`), раз вебхука на

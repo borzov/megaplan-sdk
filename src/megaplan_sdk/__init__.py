@@ -115,6 +115,7 @@ from megaplan_sdk.resources.docs import DocsResource
 from megaplan_sdk.resources.extra_fields import ExtraFieldsResource
 from megaplan_sdk.resources.filters import FiltersResource
 from megaplan_sdk.resources.finance import FinAccountsResource, FinOperationsResource
+from megaplan_sdk.resources.history import HistoryResource
 from megaplan_sdk.resources.invoices import InvoicesResource
 from megaplan_sdk.resources.mass_actions import MassActionsResource
 from megaplan_sdk.resources.offers import OffersResource
@@ -252,6 +253,7 @@ __all__ = [
     # Filters
     "DocsResource",
     "FiltersResource",
+    "HistoryResource",
     "BaseFilter",
     "TaskFilter",
     "TradeFilter",
@@ -279,4 +281,4 @@ __all__ = [
     "DEFAULT_TASK_LIST_FIELDS",
 ]
 
-__version__ = "8.8.0"
+__version__ = "8.9.0"

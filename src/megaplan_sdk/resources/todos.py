@@ -16,13 +16,14 @@ from megaplan_sdk.models.task import Task
 from megaplan_sdk.models.todo import Todo
 from megaplan_sdk.registry import filter_content_type_for
 from megaplan_sdk.resources._expand import ExpandRule
+from megaplan_sdk.resources._history import HistoryDataMixin
 from megaplan_sdk.resources.base import BaseResource, positive_id
 
 if TYPE_CHECKING:
-    from megaplan_sdk.models.history import LinkEvent
+    from megaplan_sdk.models.history import FieldChange, LinkEvent
 
 
-class TodosResource(BaseResource):
+class TodosResource(HistoryDataMixin, BaseResource):
     """Resource for todos ("Дела").
 
     Unlike tasks and deals, a todo has no ``timeUpdated`` and the API offers
@@ -64,6 +65,21 @@ class TodosResource(BaseResource):
             page_with: dict[str, Any] | None = None,
             raw: bool = False,
         ) -> list[Any]: ...
+        async def get_history_data(
+            self,
+            todo_id: int,
+            limit: int | None = None,
+            page_after: dict[str, Any] | None = None,
+            page_before: dict[str, Any] | None = None,
+            page_with: dict[str, Any] | None = None,
+            raw: bool = False,
+        ) -> list[Any]: ...
+        def iterate_field_changes(
+            self,
+            todo_id: int,
+            field: str | None = None,
+            limit: int = 100,
+        ) -> AsyncIterator[FieldChange]: ...
         def iterate_history(
             self,
             todo_id: int,

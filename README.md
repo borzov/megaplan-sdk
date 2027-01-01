@@ -1646,6 +1646,20 @@ raw = await client.deals.get_history(deal_id=219, raw=True)
 задач, проектов, контрагентов и дел — сигнатуры одинаковые, меняется только имя
 параметра с идентификатором.
 
+В 8.9.0 для тех же карточек доступны страница данных истории и обход изменений полей.
+
+```python
+page = await client.deals.get_history_data(deal_id=219, limit=50)
+async for change in client.deals.iterate_field_changes(deal_id=219, field="state"):
+    print(change.old_value, change.new_value)
+```
+
+Итератор читает обычный журнал и выдаёт только встроенные изменения в порядке
+сервера. Имя поля сравнивается точно. Список может быть неполным. Отдельный
+набор можно запросить через `await client.history.get_changeset(changeset_id=123)`.
+При повторе курсора полной страницы обход прерывается с `MegaplanError`.
+[Аудит сделки и синхронизация](https://github.com/borzov/megaplan-sdk/blob/main/examples/cookbook/history.md).
+
 У контрагентов есть нюанс: сервер не умеет разрешать абстрактный тип
 `Contractor` и отвечает 500 на `/contractor/{id}/history`. SDK ходит по маршруту
 конкретного подтипа, поэтому методы принимают необязательный `content_type` —

@@ -7,6 +7,7 @@ from megaplan_sdk import (
     CLEAR,
     BulkCallResult,
     CalculatedField,
+    Changeset,
     Comment,
     Consignment,
     Contractor,
@@ -16,9 +17,11 @@ from megaplan_sdk import (
     Employee,
     ExtraField,
     ExtraFieldSchema,
+    FieldChange,
     FieldSetting,
     FinOperation,
     FinRealAccount,
+    HistoryResource,
     Invoice,
     InvoiceTemplate,
     MassActionReport,
@@ -88,6 +91,22 @@ async def check_public_api(client: MegaplanClient) -> None:
     assert_type(await client.todos.get_deals_extra_fields(1), list[ExtraField])
     assert_type(await client.contractors.get_deals_extra_fields(1), list[ExtraField])
     _ = (ExtraFieldSchema, FieldSetting, DateOnly.from_date)
+    assert_type(client.history, HistoryResource)
+    assert_type(await client.history.get_changeset(1), Changeset)
+    assert_type(await client.tasks.get_history_data(task_id=1, raw=True), list[Any])
+    assert_type(await client.projects.get_history_data(project_id=1), list[Any])
+    assert_type(await client.deals.get_history_data(deal_id=1), list[Any])
+    assert_type(await client.todos.get_history_data(todo_id=1), list[Any])
+    assert_type(
+        await client.contractors.get_history_data(1, content_type="ContractorCompany"),
+        list[Any],
+    )
+    async for change in client.tasks.iterate_field_changes(task_id=1, field="state", limit=1):
+        assert_type(change, FieldChange)
+    async for change in client.contractors.iterate_field_changes(
+        contractor_id=1, content_type="ContractorHuman"
+    ):
+        assert_type(change, FieldChange)
     await client.tasks.get_history(task_id=1)
     await client.employees.get_link_events(employee_id=1)
     await client.projects.search_history(project_id=1, query="example")
